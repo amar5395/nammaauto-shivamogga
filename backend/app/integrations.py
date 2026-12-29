@@ -751,7 +751,7 @@ def configure_local_integrations(
         updates[key] = val
 
     if not updates:
-        return {"ok": True, "updated_keys": [], "status": get_integrations_status()}
+        return {"ok": True, "updated_keys": [], "status": integrations_status()}
 
     env_path = config.BACKEND_DIR / ".env"
     existing_lines: list[str] = []
@@ -798,5 +798,5 @@ def configure_local_integrations(
         "ok": True,
         "updated_keys": sorted(updates.keys()),
         "message": f"Saved {len(updates)} key(s) securely to backend/.env and activated live!",
-        "status": get_integrations_status(),
+        "status": integrations_status(),
     }
