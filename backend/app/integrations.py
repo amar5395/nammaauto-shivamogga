@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import mimetypes
+import os
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,7 +24,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from app import config
@@ -695,3 +696,107 @@ async def supabase_sync_snapshot(user: dict[str, Any] = Depends(require_roles("a
             "bucket": bucket,
             "message": f"Supabase upload error: {type(exc).__name__}.",
         }
+
+
+# ---------------------------------------------------------------------------
+# Localhost-Only Admin Key Configuration (saves to gitignored backend/.env)
+# ---------------------------------------------------------------------------
+
+ALLOWED_ENV_KEYS = {
+    "GEMINI_API_KEY",
+    "GEMINI_MODEL",
+    "RAZORPAY_KEY_ID",
+    "RAZORPAY_KEY_SECRET",
+    "SUPABASE_URL",
+    "SUPABASE_ANON_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_BACKUP_BUCKET",
+    "SUPABASE_EVIDENCE_BUCKET",
+    "DATABASE_URL",
+}
+
+
+class LocalConfigureKeysRequest(BaseModel):
+    keys: dict[str, str] = {}
+
+
+@router.post("/api/admin/integrations/configure")
+def configure_local_integrations(
+    payload: LocalConfigureKeysRequest,
+    request: Request,
+    user: dict[str, Any] = Depends(require_roles("admin")),
+):
+    """
+    Safely writes allowlisted integration keys into gitignored `backend/.env` and hot-reloads
+    them in memory with NO restart required. Strictly restricted to authenticated Admin
+    requests originating from localhost (127.0.0.1 / ::1). NEVER returns secret values.
+    """
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(
+            status_code=403,
+            detail="Saving API keys from the UI is restricted to localhost (127.0.0.1) only.",
+        )
+
+    updates: dict[str, str] = {}
+    for raw_k, raw_v in (payload.keys or {}).items():
+        key = str(raw_k).strip()
+        if key not in ALLOWED_ENV_KEYS:
+            continue
+        val = str(raw_v or "").strip()
+        if not val:
+            continue  # Leave existing value untouched when field is blank
+        if any(ch in val for ch in ("\n", "\r", "\x00")):
+            raise HTTPException(status_code=400, detail=f"Invalid characters in {key}.")
+        updates[key] = val
+
+    if not updates:
+        return {"ok": True, "updated_keys": [], "status": get_integrations_status()}
+
+    env_path = config.BACKEND_DIR / ".env"
+    existing_lines: list[str] = []
+    if env_path.exists():
+        existing_lines = env_path.read_text(encoding="utf-8").splitlines()
+
+    seen: set[str] = set()
+    new_lines: list[str] = []
+    for line in existing_lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            k = stripped.split("=", 1)[0].strip()
+            if k in updates:
+                new_lines.append(f"{k}={updates[k]}")
+                seen.add(k)
+                continue
+        new_lines.append(line)
+
+    for k, v in updates.items():
+        if k not in seen:
+            new_lines.append(f"{k}={v}")
+
+    env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    try:
+        os.chmod(env_path, 0o600)
+    except OSError:
+        pass
+
+    # Hot-reload into process memory immediately (no server restart needed)
+    for k, v in updates.items():
+        os.environ[k] = v
+
+    with db_session() as conn:
+        log_audit(
+            conn,
+            actor=user,
+            action="integrations_configured_local",
+            entity_type="integration",
+            entity_id="backend/.env",
+            details={"updated_keys": sorted(updates.keys()), "count": len(updates)},
+        )
+
+    return {
+        "ok": True,
+        "updated_keys": sorted(updates.keys()),
+        "message": f"Saved {len(updates)} key(s) securely to backend/.env and activated live!",
+        "status": get_integrations_status(),
+    }

@@ -89,6 +89,45 @@ export default function AdminPage() {
   const [integrations, setIntegrations] = useState(null);
   const [supaHealth, setSupaHealth] = useState(null);
   const [supaBusy, setSupaBusy] = useState('');
+  const [keyDraft, setKeyDraft] = useState({
+    GEMINI_API_KEY: '',
+    RAZORPAY_KEY_ID: '',
+    RAZORPAY_KEY_SECRET: '',
+    SUPABASE_URL: '',
+    SUPABASE_ANON_KEY: '',
+    SUPABASE_SERVICE_ROLE_KEY: '',
+  });
+  const [savingIntegrations, setSavingIntegrations] = useState(false);
+
+  const handleSaveIntegrationKeys = async (e) => {
+    e.preventDefault();
+    const payloadKeys = {};
+    Object.entries(keyDraft).forEach(([k, v]) => {
+      if (String(v || '').trim()) payloadKeys[k] = String(v).trim();
+    });
+    if (Object.keys(payloadKeys).length === 0) {
+      toast.warning('Paste at least one API key before saving.');
+      return;
+    }
+    setSavingIntegrations(true);
+    try {
+      const res = await api.post('/api/admin/integrations/configure', { keys: payloadKeys });
+      if (res?.status) setIntegrations(res.status);
+      setKeyDraft({
+        GEMINI_API_KEY: '',
+        RAZORPAY_KEY_ID: '',
+        RAZORPAY_KEY_SECRET: '',
+        SUPABASE_URL: '',
+        SUPABASE_ANON_KEY: '',
+        SUPABASE_SERVICE_ROLE_KEY: '',
+      });
+      toast.success(res?.message || 'Keys saved & activated live!');
+    } catch (err) {
+      toast.error(err.message || 'Could not save keys (must be on http://127.0.0.1:8000 as Admin).');
+    } finally {
+      setSavingIntegrations(false);
+    }
+  };
 
   const loadTab = useCallback(async () => {
     setLoading(true);
@@ -675,6 +714,62 @@ export default function AdminPage() {
                   </div>
                 </Tilt3DCard>
               </div>
+
+              {/* Easy Local Key Setup Form (127.0.0.1 Admin Only) */}
+              {isAdmin && (
+                <form
+                  onSubmit={handleSaveIntegrationKeys}
+                  className="civic-card-3d p-5 space-y-4 border-2 border-navy-200 bg-white"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <Lock className="h-4 w-4 text-emerald-600" />
+                        Easy Setup — Paste Your API Keys Here
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Saves directly into <code className="font-mono">backend/.env</code> (gitignored) and activates immediately — no terminal, no hidden files, no restart needed! Leave any box blank to keep its existing value.
+                      </p>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingIntegrations}
+                      className="btn-emerald py-2 px-4 text-xs"
+                    >
+                      <Save className="h-4 w-4" />
+                      {savingIntegrations ? 'Saving & Activating…' : 'Save & Activate Keys'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                    {[
+                      { key: 'GEMINI_API_KEY', label: 'Google Gemini API Key', ph: 'AIzaSy...' },
+                      { key: 'RAZORPAY_KEY_ID', label: 'Razorpay Test Key ID', ph: 'rzp_test_...' },
+                      { key: 'RAZORPAY_KEY_SECRET', label: 'Razorpay Test Key Secret', ph: 'Paste test secret…' },
+                      { key: 'SUPABASE_URL', label: 'Supabase Project URL', ph: 'https://xxxx.supabase.co', type: 'text' },
+                      { key: 'SUPABASE_ANON_KEY', label: 'Supabase Anon Key', ph: 'eyJ...' },
+                      { key: 'SUPABASE_SERVICE_ROLE_KEY', label: 'Supabase Service Role Key', ph: 'eyJ...' },
+                    ].map((f) => (
+                      <div key={f.key}>
+                        <label className="label-text">{f.label}</label>
+                        <input
+                          type={f.type || 'password'}
+                          autoComplete="off"
+                          value={keyDraft[f.key]}
+                          onChange={(e) =>
+                            setKeyDraft((prev) => ({ ...prev, [f.key]: e.target.value }))
+                          }
+                          placeholder={f.ph}
+                          className="input-field font-mono text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    For security, this form only accepts requests from <strong>localhost (127.0.0.1)</strong> by an authenticated Admin, and never displays saved secret values back to the browser.
+                  </p>
+                </form>
+              )}
 
               {/* Safe Setup Guide */}
               <div className="civic-card-3d p-5 space-y-3 border-amber-200 bg-gradient-to-r from-amber-50/70 via-white to-slate-50">
