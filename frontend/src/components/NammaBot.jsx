@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Send,
@@ -2026,10 +2026,148 @@ export default function TurboBot() {
   const [ttsEnabled, setTtsEnabled] = useState(false);
   const [messages, setMessages] = useState(() => [buildWelcomeMessage(role)]);
 
+  // Free-move drag state (Single click = open/close menu, Double-click & hold = move anywhere)
+  const [botPos, setBotPos] = useState(() => {
+    try {
+      const saved = localStorage.getItem('turbo_bot_pos');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Number.isFinite(parsed?.x) && Number.isFinite(parsed?.y)) {
+          return { x: parsed.x, y: parsed.y };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null; // null = default bottom-right anchor
+  });
+  const [isDragging, setIsDragging] = useState(false);
+
   const endRef = useRef(null);
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
   const sendMessageRef = useRef(null);
+  const launcherRef = useRef(null);
+  const lastPointerDownRef = useRef(0);
+  const singleClickTimerRef = useRef(null);
+  const suppressNextClickRef = useRef(false);
+  const dragStateRef = useRef(null);
+
+  const clampPos = useCallback((x, y, size = 64) => {
+    const pad = 12;
+    const maxX = Math.max(pad, window.innerWidth - size - pad);
+    const maxY = Math.max(pad, window.innerHeight - size - pad);
+    return {
+      x: Math.round(Math.min(maxX, Math.max(pad, x))),
+      y: Math.round(Math.min(maxY, Math.max(pad, y))),
+    };
+  }, []);
+
+  // Re-clamp position on window resize so Turbo never drifts off-screen
+  useEffect(() => {
+    const onResize = () => {
+      setBotPos((prev) => (prev ? clampPos(prev.x, prev.y) : null));
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (singleClickTimerRef.current) clearTimeout(singleClickTimerRef.current);
+    };
+  }, [clampPos]);
+
+  const handleLauncherPointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const now = Date.now();
+    const delta = now - lastPointerDownRef.current;
+    lastPointerDownRef.current = now;
+
+    // Double-click / double-tap & hold (within 380ms) activates Free Move Mode
+    if (delta > 0 && delta <= 380) {
+      if (singleClickTimerRef.current) {
+        clearTimeout(singleClickTimerRef.current);
+        singleClickTimerRef.current = null;
+      }
+      const rect = launcherRef.current?.getBoundingClientRect();
+      const size = rect?.width || 64;
+      const originX = rect ? rect.left : window.innerWidth - size - 16;
+      const originY = rect ? rect.top : window.innerHeight - size - 16;
+
+      dragStateRef.current = {
+        pointerId: e.pointerId,
+        offsetX: e.clientX - originX,
+        offsetY: e.clientY - originY,
+        size,
+        moved: false,
+      };
+      setIsDragging(true);
+      setBotPos(clampPos(originX, originY, size));
+      suppressNextClickRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      e.preventDefault();
+    }
+  };
+
+  const handleLauncherPointerMove = (e) => {
+    const ds = dragStateRef.current;
+    if (!ds || ds.pointerId !== e.pointerId) return;
+    const next = clampPos(e.clientX - ds.offsetX, e.clientY - ds.offsetY, ds.size);
+    ds.moved = true;
+    setBotPos(next);
+  };
+
+  const handleLauncherPointerUp = (e) => {
+    const ds = dragStateRef.current;
+    if (!ds || ds.pointerId !== e.pointerId) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    dragStateRef.current = null;
+    setIsDragging(false);
+    setBotPos((latest) => {
+      if (latest) {
+        try {
+          localStorage.setItem('turbo_bot_pos', JSON.stringify(latest));
+        } catch {
+          // ignore
+        }
+      }
+      return latest;
+    });
+    // Reset double-click timer so a fresh tap after moving behaves like a normal single click
+    lastPointerDownRef.current = 0;
+    setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 80);
+  };
+
+  const handleLauncherClick = () => {
+    if (suppressNextClickRef.current || isDragging) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    if (singleClickTimerRef.current) clearTimeout(singleClickTimerRef.current);
+    // Short delay ensures the 1st tap of a double-click-and-hold doesn't flash the menu open
+    singleClickTimerRef.current = setTimeout(() => {
+      singleClickTimerRef.current = null;
+      setOpen((v) => !v);
+    }, 220);
+  };
+
+  const handleResetPosition = () => {
+    setBotPos(null);
+    try {
+      localStorage.removeItem('turbo_bot_pos');
+    } catch {
+      // ignore
+    }
+    toast.info('Turbo moved back to bottom-right corner');
+  };
 
   const SpeechRecognitionCtor = useMemo(() => {
     if (typeof window === 'undefined') return null;
@@ -2269,12 +2407,35 @@ export default function TurboBot() {
     setVoiceError('');
   };
 
+  // Smart viewport-safe panel anchor relative to Turbo's current position
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+  const openAbove = botPos ? botPos.y > vh / 2 : true;
+  const alignLeft = botPos ? botPos.x < vw / 2 : false;
+  const panelStyle = botPos
+    ? {
+        position: 'fixed',
+        top: openAbove
+          ? Math.max(12, botPos.y - Math.min(640, vh - 96) - 12)
+          : Math.min(vh - Math.min(640, vh - 96) - 12, botPos.y + 72),
+        left: alignLeft
+          ? Math.max(12, Math.min(vw - Math.min(420, vw - 24) - 12, botPos.x))
+          : Math.max(12, Math.min(vw - Math.min(420, vw - 24) - 12, botPos.x + 64 - Math.min(420, vw - 24))),
+      }
+    : undefined;
+
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end no-print">
+    <div
+      className={`fixed z-50 no-print ${botPos ? '' : 'bottom-4 right-4'}`}
+      style={botPos ? { left: botPos.x, top: botPos.y } : undefined}
+    >
       {/* Chat Panel */}
       {open && (
         <div
-          className="turbo-panel-in glass-surface mb-3 flex h-[min(650px,calc(100vh-100px))] w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-white/80 shadow-[0_28px_65px_-14px_rgba(9,26,43,0.45),0_4px_14px_rgba(9,26,43,0.12)]"
+          className={`turbo-panel-in glass-surface flex h-[min(640px,calc(100vh-96px))] w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-white/80 shadow-[0_28px_65px_-14px_rgba(9,26,43,0.45),0_4px_14px_rgba(9,26,43,0.12)] ${
+            botPos ? '' : 'absolute bottom-[calc(100%+12px)] right-0'
+          }`}
+          style={panelStyle}
           role="dialog"
           aria-label="Turbo Auto-Rickshaw AI Copilot"
         >
@@ -2326,6 +2487,17 @@ export default function TurboBot() {
                   aria-label={ttsEnabled ? 'Mute voice replies' : 'Speak replies aloud'}
                 >
                   {ttsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                </button>
+              )}
+              {botPos && (
+                <button
+                  type="button"
+                  onClick={handleResetPosition}
+                  className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition"
+                  title="Snap Turbo back to bottom-right"
+                  aria-label="Reset Turbo position"
+                >
+                  <MapPin className="h-4 w-4" />
                 </button>
               )}
               <button
@@ -2795,25 +2967,47 @@ export default function TurboBot() {
         </div>
       )}
 
-      {/* Floating Turbo Icon-Only 3D Launcher */}
+      {/* Floating Turbo Icon-Only 3D Launcher (Single click: toggle • Double-click & hold: drag anywhere) */}
       <button
+        ref={launcherRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="group relative flex h-[60px] w-[60px] sm:h-[64px] sm:w-[64px] items-center justify-center rounded-full text-white ring-2 ring-auto-400/90 hover:-translate-y-1 hover:scale-105 active:translate-y-0.5 transition-all duration-200"
+        onClick={handleLauncherClick}
+        onPointerDown={handleLauncherPointerDown}
+        onPointerMove={handleLauncherPointerMove}
+        onPointerUp={handleLauncherPointerUp}
+        onPointerCancel={handleLauncherPointerUp}
+        className={`group relative flex h-[60px] w-[60px] sm:h-[64px] sm:w-[64px] select-none touch-none items-center justify-center rounded-full text-white transition-all duration-150 ${
+          isDragging
+            ? 'cursor-grabbing scale-110 ring-4 ring-auto-400 shadow-2xl'
+            : 'cursor-pointer ring-2 ring-auto-400/90 hover:-translate-y-1 hover:scale-105 active:translate-y-0.5'
+        }`}
         style={{
           background:
             'radial-gradient(circle at 30% 25%, #275b91 0%, #0f2942 58%, #071422 100%)',
-          boxShadow:
-            'inset 0 2px 2px rgba(255,255,255,0.34), inset 0 -3px 6px rgba(0,0,0,0.45), 0 5px 0 #071422, 0 18px 34px -8px rgba(9,26,43,0.62)',
+          boxShadow: isDragging
+            ? 'inset 0 2px 3px rgba(255,255,255,0.45), 0 0 0 4px rgba(245,158,11,0.35), 0 24px 44px -8px rgba(9,26,43,0.75)'
+            : 'inset 0 2px 2px rgba(255,255,255,0.34), inset 0 -3px 6px rgba(0,0,0,0.45), 0 5px 0 #071422, 0 18px 34px -8px rgba(9,26,43,0.62)',
         }}
-        aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo — Write or Speak'}
+        aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo — Write or Speak (Double-click & hold to move)'}
+        title="Click to open Turbo • Double-click & hold to move anywhere"
       >
-        {/* Subtle hover-only tooltip floating left */}
-        {!open && (
+        {/* Subtle floating hint pill while dragging */}
+        {isDragging && (
+          <span className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] whitespace-nowrap rounded-full border border-auto-400/60 bg-navy-900/95 px-4 py-1.5 text-xs font-bold text-auto-300 shadow-xl backdrop-blur">
+            Moving Turbo — release anywhere to drop
+          </span>
+        )}
+
+        {/* Subtle hover-only tooltip floating left/right depending on edge */}
+        {!open && !isDragging && (
           <span
-            className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-xl border border-white/15 bg-navy-900/95 px-3 py-1.5 text-[11px] font-bold text-white opacity-0 shadow-xl backdrop-blur transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100"
+            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl border border-white/15 bg-navy-900/95 px-3 py-1.5 text-[11px] font-bold text-white opacity-0 shadow-xl backdrop-blur transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 ${
+              alignLeft
+                ? 'left-[calc(100%+12px)] -translate-x-1'
+                : 'right-[calc(100%+12px)] translate-x-1'
+            }`}
           >
-            Turbo — Write or Speak
+            Click: Open • Double-click &amp; hold: Move
           </span>
         )}
 
