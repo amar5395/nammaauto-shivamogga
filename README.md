@@ -3,7 +3,8 @@
 **Integrated Prepaid Auto-Rickshaw Booking, Verified Driver & Vehicle Management, and Standardized Fare Web Application**
 
 *Built for **Problem Statement 6 (PS 6)** — PES Trust Hackathon, Shivamogga (29–30 December 2026)*  
-*Domain Partner Context: Shivamogga Traffic Police • Civic Mobility & Passenger Safety*
+*Domain Partner Context: Shivamogga Traffic Police • Civic Mobility & Passenger Safety*  
+*Repository:* [https://github.com/amar5395/nammaauto-shivamogga](https://github.com/amar5395/nammaauto-shivamogga) • *Presentation Deck:* `docs/shivamogga.pptx`
 
 ---
 
