@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Bot,
   Send,
   X,
   RotateCcw,
@@ -40,6 +39,13 @@ import {
   AlertOctagon,
   Clock,
   CheckCheck,
+  Volume2,
+  VolumeX,
+  BookOpen,
+  Users,
+  Sliders,
+  Save,
+  UserCheck,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -62,13 +68,123 @@ const PAYMENT_METHODS = [
 ];
 
 const DEFAULT_EXPORTS = [
-  { label: 'PDF Operations Report', url: '/api/police/reports/export.pdf', filename: 'nammaauto_shivamogga_report.pdf', kind: 'pdf' },
-  { label: 'Trips CSV', url: '/api/police/reports/export.csv?type=trips', filename: 'shivamogga_trips.csv', kind: 'csv' },
-  { label: 'Drivers CSV', url: '/api/police/reports/export.csv?type=drivers', filename: 'shivamogga_drivers.csv', kind: 'csv' },
-  { label: 'Complaints CSV', url: '/api/police/reports/export.csv?type=complaints', filename: 'shivamogga_complaints.csv', kind: 'csv' },
-  { label: 'Violations CSV', url: '/api/police/reports/export.csv?type=violations', filename: 'shivamogga_violations.csv', kind: 'csv' },
-  { label: 'Fares CSV', url: '/api/police/reports/export.csv?type=fares', filename: 'shivamogga_fares.csv', kind: 'csv' },
+  { label: 'PDF Operations Report', path: '/api/police/reports/export.pdf', filename: 'nammaauto_shivamogga_report.pdf', format: 'PDF' },
+  { label: 'Trips CSV', path: '/api/police/reports/export.csv?type=trips', filename: 'nammaauto_trips.csv', format: 'CSV' },
+  { label: 'Drivers CSV', path: '/api/police/reports/export.csv?type=drivers', filename: 'nammaauto_drivers.csv', format: 'CSV' },
+  { label: 'Complaints CSV', path: '/api/police/reports/export.csv?type=complaints', filename: 'nammaauto_complaints.csv', format: 'CSV' },
+  { label: 'Violations CSV', path: '/api/police/reports/export.csv?type=violations', filename: 'nammaauto_violations.csv', format: 'CSV' },
+  { label: 'Fares CSV', path: '/api/police/reports/export.csv?type=fares', filename: 'nammaauto_fares.csv', format: 'CSV' },
 ];
+
+/* -------------------------------------------------------------------------- */
+/* Custom Animated Indian Auto-Rickshaw Icon (Turbo)                          */
+/* -------------------------------------------------------------------------- */
+
+export function TurboAutoIcon({ className = 'h-7 w-7', thinking = false, glow = true, idle = false }) {
+  return (
+    <svg
+      viewBox="0 0 64 44"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={`${className} ${thinking ? 'turbo-rev' : idle ? 'turbo-float' : ''}`}
+      aria-hidden="true"
+    >
+      {/* Speed lines (visible on hover or when thinking) */}
+      <g className={thinking ? 'turbo-speed-line' : 'turbo-hover-speed'}>
+        <line x1="2" y1="18" x2="10" y2="18" stroke="#fbbf24" strokeWidth="2.4" strokeLinecap="round" />
+        <line x1="0" y1="24" x2="8" y2="24" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" />
+        <line x1="4" y1="30" x2="10" y2="30" stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" />
+      </g>
+
+      {/* Headlight beam cone */}
+      {glow && (
+        <polygon
+          points="54,23 64,18 64,29"
+          fill="#fef08a"
+          className="turbo-headlight"
+        />
+      )}
+
+      {/* Amber/Gold Auto Canopy Roof */}
+      <path
+        d="M15 21V13C15 9.2 18.2 6.5 22 6.5H39C43 6.5 46.2 9.2 47.6 13.4L50 21H15Z"
+        fill="#f59e0b"
+        stroke="#0f2942"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      {/* Roof highlight ridge */}
+      <path d="M20 9.5H39.5" stroke="#fde68a" strokeWidth="2" strokeLinecap="round" />
+
+      {/* Windshield */}
+      <path
+        d="M37 10.5H43.5C44.8 10.5 45.6 11.4 46.1 12.8L47.8 19.5H37V10.5Z"
+        fill="#e0f2fe"
+        stroke="#0f2942"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      {/* Side passenger cabin opening */}
+      <path
+        d="M19 10.5H33V19.5H19V10.5Z"
+        fill="#0f2942"
+        fillOpacity="0.16"
+        stroke="#0f2942"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      {/* Center pillar */}
+      <line x1="25.5" y1="10.5" x2="25.5" y2="19.5" stroke="#0f2942" strokeWidth="1.4" />
+
+      {/* Civic Navy Lower Body */}
+      <path
+        d="M12 21H50.5C53.2 21 54.5 22.8 54.5 25.5V30.5C54.5 32.1 53.2 33 51.5 33H14C12.3 33 11.5 31.8 11.5 30V22.5C11.5 21.6 11.6 21 12 21Z"
+        fill="#0f2942"
+      />
+      {/* Classic Auto Amber Waist Stripe */}
+      <rect x="12" y="23.5" width="40" height="3.2" rx="1.4" fill="#f59e0b" />
+
+      {/* Glowing Front Headlight */}
+      <circle cx="53.5" cy="24.5" r="2.7" fill="#fef08a" stroke="#f59e0b" strokeWidth="1" />
+
+      {/* Front Fender */}
+      <path
+        d="M42.5 32.5C43.5 28.8 46.8 27.5 50 28.5"
+        stroke="#fbbf24"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+
+      {/* Rear Wheel */}
+      <circle cx="21" cy="34" r="6" fill="#0f172a" stroke="#ffffff" strokeWidth="1.6" />
+      <circle cx="21" cy="34" r="2.2" fill="#e2e8f0" />
+
+      {/* Front Wheel */}
+      <circle cx="46.5" cy="34" r="6" fill="#0f172a" stroke="#ffffff" strokeWidth="1.6" />
+      <circle cx="46.5" cy="34" r="2.2" fill="#e2e8f0" />
+    </svg>
+  );
+}
+
+function AudioWaveform({ className = '' }) {
+  const heights = ['h-3', 'h-5', 'h-4', 'h-6', 'h-3.5'];
+  const delays = ['0ms', '140ms', '280ms', '180ms', '80ms'];
+  return (
+    <span className={`inline-flex items-center gap-[3px] ${className}`} aria-hidden="true">
+      {heights.map((h, i) => (
+        <span
+          key={i}
+          className={`w-[3px] rounded-full bg-emerald-500 turbo-wave-bar ${h}`}
+          style={{ animationDelay: delays[i] }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Role- & Page-aware Quick Chips + Welcome                                   */
+/* -------------------------------------------------------------------------- */
 
 function getRoleChips(role, pathname = '/') {
   if (role === 'driver') {
@@ -78,7 +194,7 @@ function getRoleChips(role, pathname = '/') {
       { label: 'My Earnings & Permit', message: 'Show my earnings and permit status' },
       { label: 'My QR Code', message: 'Show my QR code' },
       { label: 'Renew Permit', message: 'Request permit renewal' },
-      { label: 'Report Issue', message: 'Report issue at auto stand' },
+      { label: 'Website Guide', message: 'Tell me about NammaAuto website' },
     ];
     if (pathname.startsWith('/driver/qr')) {
       return [base[3], base[4], base[2], base[0], base[1], base[5]];
@@ -86,7 +202,19 @@ function getRoleChips(role, pathname = '/') {
     return base;
   }
 
-  if (role === 'police' || role === 'admin') {
+  if (role === 'admin') {
+    return [
+      { label: 'Police Live Stats', message: 'Show police dashboard stats' },
+      { label: 'Manage Users', message: 'List users' },
+      { label: 'System Settings', message: 'Show system settings' },
+      { label: 'Pending Approvals', message: 'Show pending drivers' },
+      { label: 'Open Grievances', message: 'Show open complaints' },
+      { label: 'Export PDF / CSV', message: 'Export police reports' },
+      { label: 'Audit Logs', message: 'Show recent audit logs' },
+    ];
+  }
+
+  if (role === 'police') {
     const base = [
       { label: 'Police Live Stats', message: 'Show police dashboard stats' },
       { label: 'Pending Approvals', message: 'Show pending drivers' },
@@ -101,15 +229,13 @@ function getRoleChips(role, pathname = '/') {
     if (pathname.startsWith('/police/registrations')) {
       return [base[1], base[3], base[0], base[2], base[4], base[5]];
     }
-    if (pathname.startsWith('/police/reports') || pathname.startsWith('/admin')) {
-      return [base[4], base[5], base[0], base[1], base[2], base[3]];
-    }
     return base;
   }
 
   // Guest & Passenger
   const base = [
     { label: 'Book Bus Stand → Kuvempu Univ.', message: 'Book an auto from City Bus Stand to Kuvempu University' },
+    { label: 'Website Guide', message: 'What is NammaAuto Shivamogga and how does it work?' },
     { label: 'Fare Chart', message: 'Show current fare chart' },
     { label: 'Cancel Active Trip', message: 'Cancel my trip' },
     { label: 'File Complaint', message: 'Driver overcharged me ₹500 on my trip' },
@@ -117,13 +243,13 @@ function getRoleChips(role, pathname = '/') {
     { label: 'My Trips', message: 'Show my recent trips' },
   ];
   if (pathname.startsWith('/verify')) {
-    return [base[4], { label: 'Check Suspended Demo', message: 'Verify NMA-DRV-9045-SUS' }, base[0], base[1], base[3], base[5]];
+    return [base[5], { label: 'Check Suspended Demo', message: 'Verify NMA-DRV-9045-SUS' }, base[0], base[2], base[4], base[1]];
   }
   if (pathname.startsWith('/grievances')) {
-    return [base[3], { label: 'My Complaints', message: 'Show my complaints' }, base[1], base[4], base[5], base[0]];
+    return [base[4], { label: 'My Complaints', message: 'Show my complaints' }, base[2], base[5], base[6], base[1]];
   }
   if (pathname.startsWith('/fare-calculator')) {
-    return [base[1], { label: 'Fare: Railway → McGann', message: 'What is the fare from Railway Station to McGann Hospital?' }, base[0], base[4], base[3], base[5]];
+    return [base[2], { label: 'Fare: Railway → McGann', message: 'What is the fare from Railway Station to McGann Hospital?' }, base[0], base[5], base[1]];
   }
   return base;
 }
@@ -134,29 +260,59 @@ function buildWelcomeMessage(role) {
       id: 'welcome',
       sender: 'bot',
       intent: 'greeting',
+      isWelcome: true,
       reply:
-        'Namaskara! I am **NammaBot**, your Driver Co-Pilot.\n\nAsk me to **go online/offline**, inspect **incoming ride requests**, check **earnings & permit expiry**, display your **QR code**, **report an issue**, or **request renewal** right here.',
-      engine_note: 'Rule-based assistant executing real NammaAuto REST APIs with role-based access.',
+        'Namaskara! I am **Turbo**, your animated auto-rickshaw AI copilot.\n\n**Write or speak** to go online/offline, handle **incoming ride requests**, check **earnings & permit expiry**, view your **QR code**, **report an issue**, or ask anything about NammaAuto.',
+      engine_note: 'Turbo calls real NammaAuto REST APIs with strict role-based security.',
     };
   }
-  if (role === 'police' || role === 'admin') {
+  if (role === 'admin') {
     return {
       id: 'welcome',
       sender: 'bot',
       intent: 'greeting',
+      isWelcome: true,
       reply:
-        'Namaskara, Officer! I am **NammaBot**, your Traffic Police command assistant.\n\nCheck **live KPIs**, approve/suspend **pending drivers**, resolve **open grievances**, inspect **expiring permits & repeat offenders**, download **PDF/CSV reports**, or view **audit logs**.',
-      engine_note: 'Deterministic officer assistant backed by live SQLite data & immutable audit logging.',
+        'Namaskara, Admin! I am **Turbo**, your full-portal AI copilot.\n\n**Write or speak** to view **live KPIs**, **manage users & roles**, edit **system settings**, approve **drivers**, resolve **grievances**, export **PDF/CSV reports**, or inspect **audit logs**.',
+      engine_note: 'Deterministic copilot backed by live SQLite WAL data & immutable audit logging.',
+    };
+  }
+  if (role === 'police') {
+    return {
+      id: 'welcome',
+      sender: 'bot',
+      intent: 'greeting',
+      isWelcome: true,
+      reply:
+        'Namaskara, Officer! I am **Turbo**, your Traffic Police command copilot.\n\n**Write or speak** to check **live KPIs**, approve/suspend **drivers**, resolve **open grievances**, check **expiring permits & repeat offenders**, export **PDF/CSV reports**, or inspect **audit logs**.',
+      engine_note: 'Deterministic officer copilot backed by live SQLite data & audit trails.',
     };
   }
   return {
     id: 'welcome',
     sender: 'bot',
     intent: 'greeting',
+    isWelcome: true,
     reply:
-      'Namaskara! I am **NammaBot**, your Shivamogga Prepaid Auto assistant.\n\nTell me your **starting place and destination** (e.g., *"Book from City Bus Stand to Kuvempu University"*), check the **fare chart**, **verify an auto QR**, **cancel or rate a trip**, or **file a complaint** right inside chat!',
-    engine_note: 'Rule-based assistant calling real backend APIs. Payment step is simulated for demo.',
+      'Namaskara! I am **Turbo**, your write-or-speak AI copilot for **NammaAuto Shivamogga**.\n\nAsk me **anything about the website** — or just tell me to **book an auto** (*"City Bus Stand to Kuvempu University"*), check the **fare chart**, **verify a QR**, **cancel or rate a trip**, or **file a complaint**!',
+    engine_note: 'Rule-based copilot calling real backend APIs. Payment step is simulated for demo.',
   };
+}
+
+function summarizeForSpeech(text) {
+  if (!text) return '';
+  const clean = String(text)
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/₹/g, 'rupees ')
+    .replace(/→/g, ' to ')
+    .replace(/[•|]/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const short = sentences.slice(0, 2).join(' ');
+  return short.length > 210 ? `${short.slice(0, 207)}...` : short;
 }
 
 // Safe lightweight bold/italic/code renderer (never uses dangerouslySetInnerHTML)
@@ -205,7 +361,7 @@ function RichText({ text }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Existing Booking Draft & Prepaid Digital Ticket Cards                      */
+/* Booking Draft & Prepaid Digital Ticket Cards                               */
 /* -------------------------------------------------------------------------- */
 
 function TicketCard({ ticket, onClose, onDownloadPdf }) {
@@ -337,7 +493,14 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
   const [paidDone, setPaidDone] = useState(false);
 
   const fare = draft.fare || {};
-  const isDriverOnly = user && user.role === 'driver';
+  const payer = draft.payer_info || {
+    authenticated: Boolean(user),
+    role: user?.role || 'guest',
+    name: user?.full_name || null,
+    email: user?.email || null,
+    can_pay: Boolean(user && user.role !== 'driver'),
+  };
+  const cannotPayRole = payer.authenticated && payer.can_pay === false;
 
   const executePayment = async (loginAsDemo = false) => {
     setPaying(true);
@@ -357,7 +520,7 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
         luggage_count: draft.luggage_count || 0,
         is_night: draft.is_night,
         payment_method: method,
-        notes: 'Booked & paid via NammaBot Assistant',
+        notes: 'Booked & paid via Turbo AI Copilot',
       });
       setPaidDone(true);
       setPayOpen(false);
@@ -397,6 +560,30 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
             {draft.is_night ? ' • Night surcharge applied' : ''}
           </p>
         </div>
+
+        {/* Respective Passenger Payer Banner */}
+        {payer.authenticated && payer.can_pay ? (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] text-emerald-900 space-y-0.5">
+            <div className="flex items-center gap-1.5">
+              <UserCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">
+                <strong>Paying as:</strong> {payer.name || user?.full_name}{' '}
+                <span className="text-emerald-700">({payer.email || user?.email})</span>
+              </span>
+            </div>
+            {(payer.role === 'police' || payer.role === 'admin') && payer.note && (
+              <p className="pl-5 text-[9px] text-amber-800">{payer.note}</p>
+            )}
+          </div>
+        ) : !payer.authenticated ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] text-amber-900">
+            <strong>Passenger account needed:</strong> Sign in with your passenger account to pay, or use Demo Passenger below.
+          </div>
+        ) : (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] text-amber-900">
+            {payer.note || 'Payment must be made from the respective passenger account.'}
+          </div>
+        )}
 
         <div className="rounded-xl bg-slate-50 p-2 space-y-1 text-[11px]">
           <div className="flex justify-between text-slate-600">
@@ -454,13 +641,10 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
             <CheckCircle2 className="h-4 w-4" />
             Paid &amp; Ticket Generated Below
           </div>
-        ) : isDriverOnly ? (
+        ) : cannotPayRole ? (
           <div className="space-y-1.5">
-            <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
-              You are logged in as a <strong>Driver</strong>. Switch to a Passenger account to pay &amp; book a ride.
-            </p>
             <Link to="/login" onClick={onClose} className="btn-secondary w-full py-1.5 text-[11px]">
-              Switch Account
+              Switch to Passenger Account
             </Link>
           </div>
         ) : !payOpen ? (
@@ -501,7 +685,7 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
             <p className="text-[10px] text-slate-600">
               Simulated hackathon payment gateway — <strong>no real money charged</strong>.
             </p>
-            {user ? (
+            {payer.authenticated && payer.can_pay ? (
               <div className="flex gap-1.5">
                 <button
                   type="button"
@@ -522,30 +706,30 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
               </div>
             ) : (
               <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => executePayment(true)}
-                  disabled={paying}
-                  className="w-full inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-[11px] font-extrabold text-white hover:bg-emerald-700 transition disabled:opacity-60"
+                <Link
+                  to="/login"
+                  onClick={onClose}
+                  className="w-full inline-flex items-center justify-center gap-1 rounded-xl bg-navy-900 px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-800 transition"
                 >
-                  {paying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  Demo Passenger Login &amp; Pay {formatINR(fare.total_fare, 0)}
-                </button>
+                  Sign In as Passenger
+                </Link>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPayOpen(false)}
-                    className="flex-1 rounded-xl border border-slate-200 bg-white py-1.5 text-[10px] font-semibold text-slate-600"
+                    className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-600"
                   >
-                    Cancel
+                    Back
                   </button>
-                  <Link
-                    to="/login"
-                    onClick={onClose}
-                    className="flex-1 inline-flex items-center justify-center rounded-xl border border-navy-200 bg-white py-1.5 text-[10px] font-bold text-navy-900"
+                  <button
+                    type="button"
+                    onClick={() => executePayment(true)}
+                    disabled={paying}
+                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-[10px] font-extrabold text-white hover:bg-emerald-700 transition disabled:opacity-60"
                   >
-                    Sign In Instead
-                  </Link>
+                    {paying ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
+                    Demo Passenger Login &amp; Pay
+                  </button>
                 </div>
               </div>
             )}
@@ -557,7 +741,191 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* New Inline Action Card Executors                                           */
+/* New Turbo Cards: Knowledge Guide, Admin Users, Admin Settings              */
+/* -------------------------------------------------------------------------- */
+
+function KnowledgeCard({ card, onClose }) {
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-navy-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between bg-navy-900 px-3 py-2 text-white">
+        <span className="text-[11px] font-bold flex items-center gap-1.5">
+          <BookOpen className="h-3.5 w-3.5 text-auto-400" />
+          {card.title || 'NammaAuto Guide'}
+        </span>
+        {card.topic && (
+          <span className="rounded bg-white/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-auto-300">
+            {humanizeLabel(card.topic)}
+          </span>
+        )}
+      </div>
+      <div className="p-3 space-y-2 text-[11px]">
+        {card.summary && <p className="text-slate-700 leading-relaxed">{card.summary}</p>}
+        {Array.isArray(card.points) && card.points.length > 0 && (
+          <ul className="space-y-1 rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+            {card.points.map((pt, idx) => (
+              <li key={idx} className="flex items-start gap-1.5 text-[11px] text-slate-700">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-auto-500" />
+                <span>{pt}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {Array.isArray(card.links) && card.links.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {card.links.map((lk) => (
+              <Link
+                key={`${lk.to}-${lk.label}`}
+                to={lk.to}
+                onClick={onClose}
+                className="inline-flex items-center gap-1 rounded-lg border border-navy-200 bg-navy-50 px-2 py-1 text-[10px] font-bold text-navy-900 hover:bg-navy-100 transition"
+              >
+                {lk.label}
+                <ExternalLink className="h-2.5 w-2.5" />
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AdminUsersCard({ card }) {
+  const toast = useToast();
+  const initialUsers = card.users || card.items || [];
+  const [activeMap, setActiveMap] = useState(() =>
+    Object.fromEntries(initialUsers.map((u) => [u.id, Boolean(u.is_active)]))
+  );
+  const [busyId, setBusyId] = useState(null);
+
+  const toggleUser = async (u) => {
+    const nextVal = !activeMap[u.id];
+    setBusyId(u.id);
+    try {
+      await api.patch(`/api/admin/users/${u.id}`, { is_active: nextVal });
+      setActiveMap((prev) => ({ ...prev, [u.id]: nextVal }));
+      toast.success(`${u.full_name} is now ${nextVal ? 'ACTIVE' : 'DEACTIVATED'}.`);
+    } catch (err) {
+      toast.error(err.message || 'Could not update user status.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (initialUsers.length === 0) {
+    return (
+      <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
+        No users returned.
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2.5 space-y-1.5 max-h-56 overflow-y-auto">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+        <Users className="h-3.5 w-3.5 text-navy-700" />
+        System Users ({initialUsers.length})
+      </div>
+      {initialUsers.map((u) => {
+        const isAct = activeMap[u.id];
+        return (
+          <div
+            key={u.id}
+            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2 text-[11px] shadow-sm"
+          >
+            <div className="min-w-0">
+              <p className="font-bold text-slate-900 truncate">
+                {u.full_name}{' '}
+                <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-navy-800">
+                  {u.role}
+                </span>
+              </p>
+              <p className="font-mono text-[10px] text-slate-500 truncate">{u.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => toggleUser(u)}
+              disabled={busyId === u.id}
+              className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold transition disabled:opacity-50 ${
+                isAct
+                  ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                  : 'bg-emerald-600 text-white hover:bg-emerald-700'
+              }`}
+            >
+              {busyId === u.id ? '...' : isAct ? 'Deactivate' : 'Activate'}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function AdminSettingsCard({ card }) {
+  const toast = useToast();
+  const initialSettings = card.settings || card.items || [];
+  const [values, setValues] = useState(() =>
+    Object.fromEntries(initialSettings.map((s) => [s.key, String(s.value ?? '')]))
+  );
+  const [savingKey, setSavingKey] = useState(null);
+
+  const saveSetting = async (key) => {
+    setSavingKey(key);
+    try {
+      await api.patch('/api/admin/settings', { settings: { [key]: values[key] } });
+      toast.success(`Saved setting: ${humanizeLabel(key)}`);
+    } catch (err) {
+      toast.error(err.message || 'Could not save setting.');
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  if (initialSettings.length === 0) {
+    return (
+      <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
+        No configurable system settings found.
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2.5 space-y-1.5">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+        <Sliders className="h-3.5 w-3.5 text-navy-700" />
+        System Settings
+      </div>
+      {initialSettings.map((s) => (
+        <div
+          key={s.key}
+          className="rounded-xl border border-slate-200 bg-white p-2 text-[11px] space-y-1 shadow-sm"
+        >
+          <p className="font-bold text-slate-900">{humanizeLabel(s.key)}</p>
+          {s.description && <p className="text-[10px] text-slate-500">{s.description}</p>}
+          <div className="flex gap-1.5">
+            <input
+              value={values[s.key] ?? ''}
+              onChange={(e) => setValues((p) => ({ ...p, [s.key]: e.target.value }))}
+              className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-mono"
+            />
+            <button
+              type="button"
+              onClick={() => saveSetting(s.key)}
+              disabled={savingKey === s.key}
+              className="inline-flex items-center gap-1 rounded-lg bg-navy-900 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-navy-800 disabled:opacity-50"
+            >
+              {savingKey === s.key ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+              Save
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Existing Inline Action Card Executors                                      */
 /* -------------------------------------------------------------------------- */
 
 function FareRuleCard({ rule, onBookClick }) {
@@ -760,7 +1128,7 @@ function GrievanceDraftCard({ draft, user, onClose }) {
 
 function TripActionCard({ card }) {
   const toast = useToast();
-  const [reason, setReason] = useState('Cancelled via NammaBot');
+  const [reason, setReason] = useState('Cancelled via Turbo');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -1041,9 +1409,9 @@ function DriverTripsCard({ card }) {
     try {
       const body =
         action === 'reject'
-          ? { reason: 'Rejected via NammaBot' }
+          ? { reason: 'Rejected via Turbo' }
           : action === 'complete'
-          ? { notes: 'Completed via NammaBot' }
+          ? { notes: 'Completed via Turbo' }
           : undefined;
       await api.post(`/api/trips/${tripId}/${action}`, body);
       const nextStatus =
@@ -1224,9 +1592,9 @@ function DriverIssueDraftCard({ draft }) {
             onChange={(e) => setIssueType(e.target.value)}
             className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]"
           >
-            <option value="stand_issue">Auto Stand / Queue Issue</option>
-            <option value="meter_issue">Fare Meter / App Issue</option>
-            <option value="safety_concern">Safety Concern</option>
+            <option value="stand">Auto Stand / Queue Issue</option>
+            <option value="meter">Fare Meter / App Issue</option>
+            <option value="vehicle">Vehicle Issue</option>
             <option value="other">Other</option>
           </select>
           <textarea
@@ -1333,7 +1701,7 @@ function PoliceDriversCard({ card }) {
     try {
       await api.post(`/api/police/drivers/${driverId}/status`, {
         status: nextStatus,
-        notes: `Status set to ${nextStatus} via NammaBot`,
+        notes: `Status set to ${nextStatus} via Turbo`,
       });
       setStatuses((p) => ({ ...p, [driverId]: nextStatus }));
       toast.success(`Driver marked ${nextStatus.toUpperCase()}.`);
@@ -1454,8 +1822,8 @@ function PoliceGrievancesCard({ card }) {
     try {
       await api.patch(`/api/grievances/${id}`, {
         status: nextStatus,
-        officer_notes: `Updated to ${nextStatus} via NammaBot`,
-        resolution_summary: nextStatus === 'resolved' ? 'Resolved by Traffic Police officer via NammaBot.' : undefined,
+        officer_notes: `Updated to ${nextStatus} via Turbo`,
+        resolution_summary: nextStatus === 'resolved' ? 'Resolved by Traffic Police officer via Turbo.' : undefined,
       });
       setStatuses((p) => ({ ...p, [id]: nextStatus }));
       toast.success(`Complaint ${humanizeLabel(nextStatus)}.`);
@@ -1599,10 +1967,10 @@ function AuditLogsCard({ card }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Main NammaBot Widget                                                       */
+/* Main Turbo Write-and-Speak Auto-Rickshaw AI Copilot                        */
 /* -------------------------------------------------------------------------- */
 
-export default function NammaBot() {
+export default function TurboBot() {
   const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -1613,14 +1981,23 @@ export default function NammaBot() {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [listening, setListening] = useState(false);
+  const [interimText, setInterimText] = useState('');
+  const [voiceError, setVoiceError] = useState('');
+  const [ttsEnabled, setTtsEnabled] = useState(false);
   const [messages, setMessages] = useState(() => [buildWelcomeMessage(role)]);
+
   const endRef = useRef(null);
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
+  const sendMessageRef = useRef(null);
 
   const SpeechRecognitionCtor = useMemo(() => {
     if (typeof window === 'undefined') return null;
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }, []);
+
+  const ttsSupported = useMemo(() => {
+    return typeof window !== 'undefined' && 'speechSynthesis' in window;
   }, []);
 
   const roleChips = useMemo(() => getRoleChips(role, location.pathname), [role, location.pathname]);
@@ -1631,8 +2008,14 @@ export default function NammaBot() {
         endRef.current?.scrollIntoView({ behavior: 'smooth' });
         inputRef.current?.focus();
       }, 60);
+    } else if (ttsSupported) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
     }
-  }, [open, messages.length]);
+  }, [open, messages.length, ttsSupported]);
 
   useEffect(() => {
     return () => {
@@ -1641,38 +2024,115 @@ export default function NammaBot() {
       } catch {
         // ignore
       }
-    };
-  }, []);
-
-  const toggleVoice = () => {
-    if (!SpeechRecognitionCtor) return;
-    if (listening) {
       try {
-        recognitionRef.current?.stop();
+        window.speechSynthesis?.cancel();
       } catch {
         // ignore
       }
-      setListening(false);
+    };
+  }, []);
+
+  const speakReply = (text) => {
+    if (!ttsEnabled || !ttsSupported || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const summary = summarizeForSpeech(text);
+      if (!summary) return;
+      const utt = new SpeechSynthesisUtterance(summary);
+      utt.lang = 'en-IN';
+      utt.rate = 1.02;
+      window.speechSynthesis.speak(utt);
+    } catch {
+      // ignore speech errors
+    }
+  };
+
+  const stopListening = () => {
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    setListening(false);
+    setInterimText('');
+  };
+
+  const startListening = () => {
+    if (!SpeechRecognitionCtor) {
+      toast.info('Voice input is not supported in this browser. Try Chrome or Edge!');
       return;
     }
+    setVoiceError('');
     try {
       const rec = new SpeechRecognitionCtor();
       rec.lang = 'en-IN';
-      rec.interimResults = false;
+      rec.interimResults = true;
       rec.maxAlternatives = 1;
+      rec.continuous = false;
+
+      let finalTranscript = '';
+
       rec.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript || '';
-        if (transcript) {
-          setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const res = event.results[i];
+          const text = res?.[0]?.transcript || '';
+          if (res.isFinal) {
+            finalTranscript += ` ${text}`;
+          } else {
+            interim += ` ${text}`;
+          }
+        }
+        const live = `${finalTranscript} ${interim}`.trim();
+        setInterimText(live);
+        if (finalTranscript.trim()) {
+          const toSend = finalTranscript.trim();
+          finalTranscript = '';
+          setInput('');
+          setInterimText('');
+          try {
+            rec.stop();
+          } catch {
+            // ignore
+          }
+          setListening(false);
+          setTimeout(() => {
+            sendMessageRef.current?.(toSend);
+          }, 150);
         }
       };
-      rec.onerror = () => setListening(false);
-      rec.onend = () => setListening(false);
+
+      rec.onerror = (evt) => {
+        setListening(false);
+        setInterimText('');
+        if (evt?.error === 'not-allowed' || evt?.error === 'service-not-allowed') {
+          const msg = 'Microphone permission blocked. Allow mic access in browser settings or type below.';
+          setVoiceError(msg);
+          toast.warning(msg);
+        } else if (evt?.error !== 'aborted' && evt?.error !== 'no-speech') {
+          setVoiceError('Could not hear clearly — tap mic and try again.');
+        }
+      };
+
+      rec.onend = () => {
+        setListening(false);
+        setInterimText('');
+      };
+
       recognitionRef.current = rec;
       rec.start();
       setListening(true);
     } catch {
       setListening(false);
+      setVoiceError('Could not start microphone. You can type your request below.');
+    }
+  };
+
+  const toggleVoice = () => {
+    if (listening) {
+      stopListening();
+    } else {
+      startListening();
     }
   };
 
@@ -1680,6 +2140,7 @@ export default function NammaBot() {
     const text = (textOverride !== undefined ? textOverride : input).trim();
     if (!text || sending) return;
 
+    setVoiceError('');
     const userMsg = { id: `u-${Date.now()}`, sender: 'user', reply: text };
     setMessages((prev) => [...prev, userMsg]);
     if (textOverride === undefined) setInput('');
@@ -1695,8 +2156,8 @@ export default function NammaBot() {
           ...res,
         },
       ]);
+      speakReply(res?.reply);
 
-      // Smooth auto-navigation when backend returns explicit navigate_to
       const navTarget = typeof res?.navigate_to === 'string' ? res.navigate_to : res?.navigate_to?.path;
       if (navTarget && (res?.intent === 'navigate' || res?.auto_navigate)) {
         setTimeout(() => {
@@ -1704,12 +2165,13 @@ export default function NammaBot() {
         }, 450);
       }
     } catch (err) {
+      const fallbackText = `Sorry, I couldn't reach the server (${err.message}). Please try again.`;
       setMessages((prev) => [
         ...prev,
         {
           id: `e-${Date.now()}`,
           sender: 'bot',
-          reply: `Sorry, I couldn't reach the server (${err.message}). Please try again.`,
+          reply: fallbackText,
         },
       ]);
     } finally {
@@ -1717,14 +2179,19 @@ export default function NammaBot() {
     }
   };
 
+  useEffect(() => {
+    sendMessageRef.current = sendMessage;
+  });
+
   const handlePaySuccess = (ticket) => {
+    const reply = `Payment confirmed (simulated **${String(ticket.payment_method).toUpperCase()}**) — your **Digital Prepaid Ticket** is ready! Show this QR ticket or scan the auto's QR before boarding.`;
     setMessages((prev) => [
       ...prev,
       {
         id: `t-${Date.now()}`,
         sender: 'bot',
         intent: 'ticket_issued',
-        reply: `Payment confirmed (simulated **${String(ticket.payment_method).toUpperCase()}**) — your **Digital Prepaid Ticket** is ready! Show this QR ticket or scan the auto's QR before boarding.`,
+        reply,
         ticket_card: ticket,
         links: [
           { label: 'View in My Trips', to: '/trips' },
@@ -1736,6 +2203,7 @@ export default function NammaBot() {
         ],
       },
     ]);
+    speakReply(reply);
   };
 
   const handleDownloadPdf = async (tripId, tripRef) => {
@@ -1748,8 +2216,17 @@ export default function NammaBot() {
   };
 
   const handleReset = () => {
+    stopListening();
+    if (ttsSupported) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
     setMessages([buildWelcomeMessage(role)]);
     setInput('');
+    setVoiceError('');
   };
 
   return (
@@ -1757,47 +2234,77 @@ export default function NammaBot() {
       {/* Chat Panel */}
       {open && (
         <div
-          className="mb-3 flex h-[min(640px,calc(100vh-100px))] w-[min(415px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+          className="turbo-panel-in mb-3 flex h-[min(650px,calc(100vh-100px))] w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
           role="dialog"
-          aria-label="NammaBot Assistant"
+          aria-label="Turbo Auto-Rickshaw AI Copilot"
         >
           {/* Header */}
           <div className="flex items-center justify-between bg-navy-900 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-auto-500 text-navy-950 shadow">
-                <Bot className="h-5 w-5" />
+              <div className="relative flex h-10 w-12 shrink-0 items-center justify-center rounded-2xl bg-auto-500/20 border border-auto-400/40 px-1 shadow-inner">
+                <TurboAutoIcon className="h-7 w-10" thinking={sending} idle={!sending} />
                 <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-navy-900 bg-emerald-400" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <p className="text-sm font-extrabold truncate">NammaBot</p>
+                  <p className="text-sm font-black tracking-tight truncate">Turbo</p>
                   <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-auto-300">
                     {user ? ROLE_LABELS[user.role] || user.role : 'Guide'}
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-300 truncate">
-                  {role === 'driver'
-                    ? 'Availability • Requests • Earnings • QR'
-                    : role === 'police' || role === 'admin'
-                    ? 'KPIs • Approvals • Alerts • Exports'
-                    : 'Book • Pay • Verify • Complaints'}
+                  {sending
+                    ? 'Revving live APIs...'
+                    : listening
+                    ? 'Listening to your voice...'
+                    : 'Write or Speak • Auto AI Copilot'}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-1">
+              {ttsSupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !ttsEnabled;
+                    setTtsEnabled(next);
+                    if (!next) {
+                      try {
+                        window.speechSynthesis.cancel();
+                      } catch {
+                        // ignore
+                      }
+                    }
+                    toast.info(next ? 'Turbo voice replies ON' : 'Turbo voice replies muted');
+                  }}
+                  className={`rounded-lg p-1.5 transition ${
+                    ttsEnabled
+                      ? 'bg-auto-500 text-navy-950'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                  title={ttsEnabled ? 'Mute voice replies' : 'Speak replies aloud'}
+                  aria-label={ttsEnabled ? 'Mute voice replies' : 'Speak replies aloud'}
+                >
+                  {ttsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleReset}
                 className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition"
                 title="Start new conversation"
+                aria-label="Start new conversation"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  stopListening();
+                  setOpen(false);
+                }}
                 className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition"
-                aria-label="Close NammaBot"
+                aria-label="Close Turbo"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1822,6 +2329,23 @@ export default function NammaBot() {
                   >
                     <RichText text={msg.reply} />
 
+                    {/* Prominent Tap-to-Speak CTA on Welcome Message */}
+                    {msg.isWelcome && SpeechRecognitionCtor && (
+                      <button
+                        type="button"
+                        onClick={toggleVoice}
+                        className="mt-2.5 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 transition"
+                      >
+                        <span className="relative flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white">
+                          <Mic className="h-3 w-3" />
+                          {listening && (
+                            <span className="turbo-ring-pulse absolute inset-0 rounded-full border-2 border-emerald-500" />
+                          )}
+                        </span>
+                        {listening ? 'Listening... tap to stop' : 'Tap to Speak Your Task'}
+                      </button>
+                    )}
+
                     {/* Auto-navigation pill */}
                     {navTarget && (
                       <div className="mt-2">
@@ -1834,6 +2358,11 @@ export default function NammaBot() {
                           <ExternalLink className="h-3 w-3" />
                         </Link>
                       </div>
+                    )}
+
+                    {/* Turbo Knowledge Card */}
+                    {msg.knowledge_card && (
+                      <KnowledgeCard card={msg.knowledge_card} onClose={() => setOpen(false)} />
                     )}
 
                     {/* 1. Fare Rule Card */}
@@ -1913,6 +2442,12 @@ export default function NammaBot() {
 
                     {/* 15. Audit Logs */}
                     {msg.audit_logs_card && <AuditLogsCard card={msg.audit_logs_card} />}
+
+                    {/* 16. Admin Users Card */}
+                    {msg.admin_users_card && <AdminUsersCard card={msg.admin_users_card} />}
+
+                    {/* 17. Admin Settings Card */}
+                    {msg.admin_settings_card && <AdminSettingsCard card={msg.admin_settings_card} />}
 
                     {/* Passenger My Complaints List */}
                     {msg.grievances_list && msg.grievances_list.length > 0 && (
@@ -2072,7 +2607,7 @@ export default function NammaBot() {
                     )}
 
                     {/* Navigation Links */}
-                    {msg.links && msg.links.length > 0 && (
+                    {msg.links && msg.links.length > 0 && !msg.knowledge_card && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {msg.links.map((lk) => (
                           <Link
@@ -2116,14 +2651,40 @@ export default function NammaBot() {
 
             {sending && (
               <div className="flex justify-start">
-                <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 shadow-sm">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-auto-500" />
-                  Running action on live data...
+                <div className="inline-flex items-center gap-2 rounded-2xl border border-amber-200 bg-white px-3 py-2 text-xs text-navy-900 font-semibold shadow-sm">
+                  <TurboAutoIcon className="h-5 w-8" thinking glow />
+                  Turbo is revving live data...
                 </div>
               </div>
             )}
             <div ref={endRef} />
           </div>
+
+          {/* Live Voice Listening Bar */}
+          {listening && (
+            <div className="flex items-center gap-2.5 border-t border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
+              <AudioWaveform />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold">Listening… speak your task</p>
+                {interimText && (
+                  <p className="truncate text-[11px] italic text-emerald-800">&ldquo;{interimText}&rdquo;</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={stopListening}
+                className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-emerald-700"
+              >
+                Stop
+              </button>
+            </div>
+          )}
+
+          {voiceError && !listening && (
+            <div className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[10px] font-medium text-amber-900">
+              {voiceError}
+            </div>
+          )}
 
           {/* Sticky Role- & Page-Aware Quick Chips */}
           <div className="flex gap-1.5 overflow-x-auto border-t border-slate-200 bg-white px-2.5 py-2">
@@ -2140,7 +2701,7 @@ export default function NammaBot() {
             ))}
           </div>
 
-          {/* Input Bar */}
+          {/* Input Bar (Write + Prominent Speak Mic Button) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -2155,10 +2716,12 @@ export default function NammaBot() {
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 role === 'driver'
-                  ? 'e.g. Go online, my earnings, requests...'
-                  : role === 'police' || role === 'admin'
-                  ? 'e.g. Stats, pending drivers, export PDF...'
-                  : 'e.g. Book Bus Stand to Kuvempu Univ...'
+                  ? 'Write or speak: go online, requests...'
+                  : role === 'admin'
+                  ? 'Write or speak: manage users, settings...'
+                  : role === 'police'
+                  ? 'Write or speak: stats, pending drivers...'
+                  : 'Write or speak: Book Bus Stand to KU...'
               }
               className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-navy-900 focus:bg-white focus:outline-none"
             />
@@ -2166,15 +2729,18 @@ export default function NammaBot() {
               <button
                 type="button"
                 onClick={toggleVoice}
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
                   listening
-                    ? 'border-red-300 bg-red-600 text-white animate-pulse'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    ? 'border-emerald-500 bg-emerald-600 text-white shadow-md'
+                    : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                 }`}
-                aria-label={listening ? 'Stop voice input' : 'Start voice input'}
-                title={listening ? 'Listening... tap to stop' : 'Voice command (browser speech)'}
+                aria-label={listening ? 'Stop voice input' : 'Speak your task'}
+                title={listening ? 'Listening... tap to stop' : 'Speak your task (auto-sends)'}
               >
-                {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                {listening && (
+                  <span className="turbo-ring-pulse absolute inset-0 rounded-xl border-2 border-emerald-500" />
+                )}
+                {listening ? <MicOff className="h-4 w-4 relative z-10" /> : <Mic className="h-4 w-4 relative z-10" />}
               </button>
             )}
             <button
@@ -2189,15 +2755,19 @@ export default function NammaBot() {
         </div>
       )}
 
-      {/* Floating Launcher Button */}
+      {/* Floating Turbo Animated Auto-Rickshaw Launcher */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="group relative flex items-center gap-2 rounded-full bg-navy-900 pl-3.5 pr-4 py-3 text-white shadow-xl ring-2 ring-auto-400/70 hover:bg-navy-800 hover:scale-[1.03] active:scale-[0.98] transition"
-        aria-label={open ? 'Close NammaBot Assistant' : 'Open NammaBot AI Assistant'}
+        className="group relative flex items-center gap-2 rounded-full bg-navy-900 pl-3 pr-4 py-2.5 text-white shadow-xl ring-2 ring-auto-400/80 hover:bg-navy-800 hover:scale-[1.04] active:scale-[0.98] transition"
+        aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo Auto-Rickshaw AI Copilot'}
       >
-        <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-auto-500 text-navy-950">
-          {open ? <X className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+        <span className="relative flex h-9 w-12 items-center justify-center rounded-full bg-auto-500/20 border border-auto-400/50 px-0.5">
+          {open ? (
+            <X className="h-5 w-5 text-auto-400" />
+          ) : (
+            <TurboAutoIcon className="h-7 w-10" idle glow />
+          )}
           {!open && (
             <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -2206,11 +2776,11 @@ export default function NammaBot() {
           )}
         </span>
         <div className="text-left leading-tight">
-          <p className="text-xs font-extrabold flex items-center gap-1">
-            NammaBot
+          <p className="text-xs font-black tracking-wide flex items-center gap-1">
+            Turbo
             <Sparkles className="h-3 w-3 text-auto-400" />
           </p>
-          <p className="text-[10px] text-slate-300">{open ? 'Tap to hide' : 'Book & Actions'}</p>
+          <p className="text-[10px] text-slate-300">{open ? 'Tap to hide' : 'Write or Speak • Auto AI'}</p>
         </div>
       </button>
     </div>

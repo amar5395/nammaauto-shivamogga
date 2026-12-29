@@ -629,3 +629,103 @@ def test_nammabot_all_role_actions(client: TestClient):
     assert any("Earnings" in q["label"] for q in d_sum.json()["quick_actions"])
     assert any("Fare Chart" in q["label"] for q in fc.json()["quick_actions"])
     client.cookies.clear()
+
+
+def test_turbo_knowledge_and_admin_tasks(client: TestClient):
+    # 1. Turbo branding on responses
+    hi = client.post("/api/bot/message", json={"message": "hi"})
+    assert hi.status_code == 200
+    assert hi.json()["bot_name"] == "Turbo"
+    assert "Turbo" in hi.json()["reply"]
+
+    # 2. Site knowledge base + spotless intent precedence
+    for msg, expected_topic in [
+        ("Website guide", "overview"),
+        ("List all screens", "screens"),
+        ("How does QR privacy work?", "qr_privacy"),
+        ("How does fare work?", "fare_engine"),
+        ("How does smart driver matching work?", "matching"),
+        ("How does driver registration work?", "driver_onboarding"),
+        ("How does grievance AI triage work?", "grievances_ai"),
+        ("What are the demo accounts?", "demo_accounts"),
+        ("What is real vs simulated?", "disclosures"),
+        ("How do I speak?", "voice_help"),
+    ]:
+        r = client.post("/api/bot/message", json={"message": msg})
+        assert r.status_code == 200, msg
+        body = r.json()
+        assert body["bot_name"] == "Turbo"
+        assert body["intent"] == "site_guide", f"Failed precedence for '{msg}': got {body['intent']}"
+        assert body["knowledge_card"]["topic"] == expected_topic
+        assert len(body["knowledge_card"]["points"]) >= 3
+
+    # Verify action commands still route to action intents (no collision with site_guide)
+    assert client.post("/api/bot/message", json={"message": "Show current fare chart"}).json()["intent"] == "fare_chart"
+    assert client.post("/api/bot/message", json={"message": "Fare from Railway Station to McGann Hospital"}).json()["intent"] == "fare_check"
+
+    # 3. Booking draft payer_info clarity across guest, passenger, and driver
+    guest_b = client.post("/api/bot/message", json={"message": "Book from City Bus Stand to Kuvempu University"})
+    assert guest_b.status_code == 200
+    g_payer = guest_b.json()["booking_draft"]["payer_info"]
+    assert g_payer["authenticated"] is False
+    assert g_payer["can_pay"] is False
+
+    pax = _login(client, "passenger@shivamogga.demo")
+    pax_b = client.post(
+        "/api/bot/message",
+        headers=_auth_header(pax["access_token"]),
+        json={"message": "Book from City Bus Stand to Kuvempu University"},
+    )
+    p_payer = pax_b.json()["booking_draft"]["payer_info"]
+    assert p_payer["authenticated"] is True
+    assert p_payer["can_pay"] is True
+    assert p_payer["email"] == "passenger@shivamogga.demo"
+    client.cookies.clear()
+
+    drv = _login(client, "driver1@shivamogga.demo")
+    drv_b = client.post(
+        "/api/bot/message",
+        headers=_auth_header(drv["access_token"]),
+        json={"message": "Book from City Bus Stand to Kuvempu University"},
+    )
+    d_payer = drv_b.json()["booking_draft"]["payer_info"]
+    assert d_payer["authenticated"] is True
+    assert d_payer["can_pay"] is False
+    client.cookies.clear()
+
+    # 4. Admin tasks strictly restricted to admin role
+    pol = _login(client, "police@shivamogga.demo")
+    pol_u = client.post("/api/bot/message", headers=_auth_header(pol["access_token"]), json={"message": "Manage users"})
+    assert pol_u.json()["intent"] == "access_denied"
+    pol_s = client.post("/api/bot/message", headers=_auth_header(pol["access_token"]), json={"message": "System settings"})
+    assert pol_s.json()["intent"] == "access_denied"
+    client.cookies.clear()
+
+    adm = _login(client, "admin@shivamogga.demo")
+    adm_h = _auth_header(adm["access_token"])
+
+    adm_u = client.post("/api/bot/message", headers=adm_h, json={"message": "Manage users"})
+    assert adm_u.status_code == 200
+    assert adm_u.json()["intent"] == "admin_users"
+    users = adm_u.json()["admin_users_card"]["users"]
+    assert len(users) >= 7
+    assert any(u["email"] == "passenger@shivamogga.demo" and "*" in u["masked_phone"] for u in users)
+
+    adm_deact = client.post("/api/bot/message", headers=adm_h, json={"message": "Deactivate user passenger@shivamogga.demo"})
+    assert adm_deact.status_code == 200
+    assert adm_deact.json()["intent"] == "admin_users"
+    assert len(adm_deact.json()["admin_users_card"]["users"]) == 1
+    assert adm_deact.json()["admin_users_card"]["suggested_active"] is False
+
+    adm_s = client.post("/api/bot/message", headers=adm_h, json={"message": "System settings"})
+    assert adm_s.status_code == 200
+    assert adm_s.json()["intent"] == "admin_settings"
+    settings_keys = {s["key"] for s in adm_s.json()["admin_settings_card"]["settings"]}
+    assert "road_tortuosity_factor" in settings_keys
+    assert "repeat_complaint_threshold" in settings_keys
+
+    # Admin quick actions include Manage Users & System Settings
+    qa_labels = [q["label"] for q in adm_u.json()["quick_actions"]]
+    assert "Manage Users" in qa_labels
+    assert "System Settings" in qa_labels
+    client.cookies.clear()

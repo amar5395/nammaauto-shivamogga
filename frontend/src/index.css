@@ -126,3 +126,123 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Turbo Auto-Rickshaw AI Copilot Animations                                  */
+/* -------------------------------------------------------------------------- */
+@keyframes turbo-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(-1.2deg);
+  }
+}
+
+@keyframes turbo-rev {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(1px, -1px) rotate(-1deg);
+  }
+  50% {
+    transform: translate(-1px, 0.5px) rotate(0.8deg);
+  }
+  75% {
+    transform: translate(1px, 0.5px) rotate(-0.5deg);
+  }
+}
+
+@keyframes turbo-headlight {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scaleX(0.92);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scaleX(1.12);
+  }
+}
+
+@keyframes turbo-speed {
+  0% {
+    transform: translateX(0px);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(-8px);
+    opacity: 0.15;
+  }
+}
+
+@keyframes turbo-panel-in {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes turbo-wave {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes turbo-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.turbo-float {
+  animation: turbo-float 2.8s ease-in-out infinite;
+}
+
+.turbo-rev {
+  animation: turbo-rev 0.28s ease-in-out infinite;
+}
+
+.turbo-headlight {
+  transform-origin: left center;
+  animation: turbo-headlight 1.8s ease-in-out infinite;
+}
+
+.turbo-speed-line {
+  animation: turbo-speed 0.75s linear infinite;
+}
+
+.group:hover .turbo-hover-speed {
+  opacity: 1;
+  animation: turbo-speed 0.55s linear infinite;
+}
+
+.turbo-hover-speed {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.turbo-panel-in {
+  animation: turbo-panel-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.turbo-wave-bar {
+  transform-origin: center;
+  animation: turbo-wave 0.9s ease-in-out infinite;
+}
+
+.turbo-ring-pulse {
+  animation: turbo-ring 1.3s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
