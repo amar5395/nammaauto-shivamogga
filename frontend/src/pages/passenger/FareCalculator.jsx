@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   Calculator,
   Sparkles,
-  Clock,
   Briefcase,
   Moon,
   ChevronDown,
@@ -35,7 +34,6 @@ export default function FareCalculator() {
   const [customPickup, setCustomPickup] = useState(null);
   const [customDrop, setCustomDrop] = useState(null);
   const [mapMode, setMapMode] = useState('view'); // 'view' | 'pickup' | 'drop'
-  const [waitMinutes, setWaitMinutes] = useState(0);
   const [luggageCount, setLuggageCount] = useState(0);
   const [isNight, setIsNight] = useState(false);
 
@@ -197,7 +195,7 @@ export default function FareCalculator() {
           drop_lng: drop.lng,
           pickup_name: pickup.name,
           drop_name: drop.name,
-          wait_minutes: Number(waitMinutes) || 0,
+          wait_minutes: 0,
           luggage_count: Number(luggageCount) || 0,
           is_night: isNight,
         });
@@ -211,7 +209,7 @@ export default function FareCalculator() {
       active = false;
       clearTimeout(t);
     };
-  }, [pickup, drop, waitMinutes, luggageCount, isNight]);
+  }, [pickup, drop, luggageCount, isNight]);
 
   if (loading) {
     return (
@@ -338,35 +336,19 @@ export default function FareCalculator() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="label-text flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    Waiting (min)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="180"
-                    value={waitMinutes}
-                    onChange={(e) => setWaitMinutes(e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text flex items-center gap-1">
-                    <Briefcase className="h-3 w-3" />
-                    Luggage Count
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="10"
-                    value={luggageCount}
-                    onChange={(e) => setLuggageCount(e.target.value)}
-                    className="input-field"
-                  />
-                </div>
+              <div>
+                <label className="label-text flex items-center gap-1">
+                  <Briefcase className="h-3 w-3" />
+                  Luggage Count
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={luggageCount}
+                  onChange={(e) => setLuggageCount(e.target.value)}
+                  className="input-field"
+                />
               </div>
 
               <label className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 cursor-pointer">
@@ -414,10 +396,6 @@ export default function FareCalculator() {
                       Extra Distance ({estimate.extra_distance_km} km)
                     </span>
                     <span className="font-semibold">{formatINR(estimate.distance_charge)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Waiting Charge</span>
-                    <span className="font-semibold">{formatINR(estimate.waiting_charge)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">Luggage Fee</span>
