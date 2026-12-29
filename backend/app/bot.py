@@ -3,11 +3,14 @@ NammaBot — Deterministic Intent, Slot-Extraction & Action Assistant for NammaA
 
 Honestly documented: Uses rule-based intent scoring + alias-aware fuzzy place matching over
 Shivamogga's real SQLite stands/landmarks database, then invokes the real fare engine,
-smart driver matcher, QR verifier, NLP grievance categorizer, and trip/ticket services.
+smart driver matcher, QR verifier, NLP grievance categorizer, and trip/ticket/alert queries.
+Returns structured action cards so the React frontend executes the real REST API endpoints
+directly (zero duplicated mutation logic, strict RBAC visibility).
 No external opaque LLM calls or hallucinated data.
 """
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from typing import Any, Optional
@@ -17,6 +20,10 @@ from .services import (
     calculate_fare,
     classify_complaint,
     compute_permit_status,
+    count_driver_complaints,
+    get_active_fare_rule,
+    get_driver_alerts,
+    get_system_alerts,
     smart_match_drivers,
 )
 
@@ -44,7 +51,33 @@ PLACE_ALIASES: list[tuple[list[str], str]] = [
     (["jail road", "central jail"], "jail"),
 ]
 
-# Tokens we check for route separators like "from X to Y"
+# Known navigable pages with role permissions
+NAV_PAGES: list[dict[str, Any]] = [
+    {"aliases": ["fare calculator", "calculator", "fare estimator"], "path": "/fare-calculator", "label": "Fare Calculator", "roles": None},
+    {"aliases": ["stands map", "auto stands", "stand locator", "stands page", "stands"], "path": "/stands", "label": "Auto Stands Map", "roles": None},
+    {"aliases": ["booking page", "book page", "booking", "book auto"], "path": "/book", "label": "Prepaid Auto Booking", "roles": None},
+    {"aliases": ["my trips", "trips page", "trip history"], "path": "/trips", "label": "My Trips & Receipts", "roles": ["passenger", "police", "admin"]},
+    {"aliases": ["grievance portal", "grievances", "complaints page", "complaint portal"], "path": "/grievances", "label": "Grievance Portal", "roles": None},
+    {"aliases": ["verify qr", "qr verify", "verify page", "scanner", "qr scanner"], "path": "/verify", "label": "QR Verification", "roles": None},
+    {"aliases": ["driver dashboard", "driver home", "driver portal"], "path": "/driver", "label": "Driver Dashboard", "roles": ["driver"]},
+    {"aliases": ["driver trips"], "path": "/driver/trips", "label": "Driver Trips", "roles": ["driver"]},
+    {"aliases": ["my qr page", "driver qr", "qr card", "qr sticker", "my qr"], "path": "/driver/qr", "label": "Driver QR ID & Sticker", "roles": ["driver"]},
+    {"aliases": ["police dashboard", "police command center", "police portal", "command center"], "path": "/police", "label": "Traffic Police Command Center", "roles": ["police", "admin"]},
+    {"aliases": ["registrations", "driver approvals", "driver registry"], "path": "/police/registrations", "label": "Driver Registrations", "roles": ["police", "admin"]},
+    {"aliases": ["permits page", "permits registry", "permits"], "path": "/police/permits", "label": "Permits Registry", "roles": ["police", "admin"]},
+    {"aliases": ["fare management", "manage fares", "police fares"], "path": "/police/fares", "label": "Fare Management", "roles": ["police", "admin"]},
+    {"aliases": ["inspections page", "inspections"], "path": "/police/inspections", "label": "Vehicle Inspections", "roles": ["police", "admin"]},
+    {"aliases": ["violations page", "violations", "challans"], "path": "/police/violations", "label": "Violations & Enforcement", "roles": ["police", "admin"]},
+    {"aliases": ["police grievances", "grievance queue"], "path": "/police/grievances", "label": "Police Grievance Queue", "roles": ["police", "admin"]},
+    {"aliases": ["reports page", "analytics", "reports"], "path": "/police/reports", "label": "Reports & Analytics", "roles": ["police", "admin"]},
+    {"aliases": ["admin panel", "admin page", "system settings", "admin"], "path": "/admin", "label": "System Administration", "roles": ["admin"]},
+    {"aliases": ["passenger dashboard", "passenger home"], "path": "/passenger", "label": "Passenger Dashboard", "roles": ["passenger"]},
+    {"aliases": ["login page", "sign in", "login"], "path": "/login", "label": "Sign In / Demo Accounts", "roles": None},
+    {"aliases": ["register page", "sign up"], "path": "/register", "label": "Passenger Registration", "roles": None},
+    {"aliases": ["driver register", "driver registration"], "path": "/driver-register", "label": "Driver Registration", "roles": None},
+    {"aliases": ["home page", "landing page"], "path": "/", "label": "Home", "roles": None},
+]
+
 ROUTE_SPLIT_RE = re.compile(
     r"(?:\bfrom\b\s+)?(?P<pickup>[a-z0-9\s\.\-\(\)]+?)\s+(?:\bto\b|->|→|\btill\b)\s+(?P<drop>[a-z0-9\s\.\-\(\)]+?)(?:\s+(?:now|please|pls|today|night|at\s+night|with|for|right\s+now)\b.*)?$",
     re.IGNORECASE,
@@ -52,11 +85,78 @@ ROUTE_SPLIT_RE = re.compile(
 TRIP_REF_RE = re.compile(r"\b(SMG-TRIP-[A-Z0-9-]+|TKT-SMG-[A-Z0-9-]+)\b", re.IGNORECASE)
 GRIEVANCE_REF_RE = re.compile(r"\b(SMG-CMP-[A-Z0-9-]+)\b", re.IGNORECASE)
 QR_TOKEN_RE = re.compile(r"\b(NMA-[A-Z0-9-]+)\b", re.IGNORECASE)
+DRIVER_CODE_RE = re.compile(r"\b(SMG-DR-\d+)\b", re.IGNORECASE)
 VEHICLE_REG_RE = re.compile(r"\b(KA[\s\-]?\d{2}[\s\-]?[A-Z]{1,2}[\s\-]?\d{4})\b", re.IGNORECASE)
+AMOUNT_RE = re.compile(
+    r"(?:₹|rs\.?|inr|charged|paid|demanded|asked\s+for|took)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)",
+    re.IGNORECASE,
+)
+RATING_RE = re.compile(r"\b([1-5])\s*(?:stars?|/\s*5|out\s+of\s+5)\b|\brate\s+([1-5])\b|\brating\s*:?\s*([1-5])\b", re.IGNORECASE)
+NAV_VERB_RE = re.compile(r"^\s*(?:please\s+)?(?:open|go\s+to|navigate\s+to|take\s+me\s+to|switch\s+to|show\s+page)\s+(.+)$", re.IGNORECASE)
 
 
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", (text or "").lower())).strip()
+
+
+def _quick_actions_for_role(role: str) -> list[dict[str, str]]:
+    if role == "driver":
+        return [
+            {"label": "Go Online / Offline", "message": "Go online"},
+            {"label": "Incoming Ride Requests", "message": "Show incoming ride requests"},
+            {"label": "My Earnings & Permit", "message": "Show my earnings and permit"},
+            {"label": "My QR Code", "message": "Show my QR code"},
+            {"label": "Renew Permit", "message": "Renew permit"},
+            {"label": "Report Issue", "message": "Report issue meter display glitch at stand"},
+        ]
+    if role in ("police", "admin"):
+        return [
+            {"label": "Police Live Stats", "message": "Police live stats"},
+            {"label": "Pending Approvals", "message": "Show pending drivers"},
+            {"label": "Open Grievances", "message": "Show open grievances"},
+            {"label": "Expiring & Repeat Alerts", "message": "Show expiring permits and repeat offenders"},
+            {"label": "Export PDF / CSV", "message": "Export PDF and CSV reports"},
+            {"label": "Audit Logs", "message": "Show audit logs"},
+        ]
+    return [
+        {"label": "Book Bus Stand → Kuvempu Univ.", "message": "Book an auto from City Bus Stand to Kuvempu University"},
+        {"label": "Fare Chart", "message": "Show current fare chart"},
+        {"label": "Cancel Active Trip", "message": "Cancel my trip"},
+        {"label": "File Complaint", "message": "Driver overcharged me ₹250 without meter"},
+        {"label": "Verify Auto QR", "message": "Verify NMA-DRV-4821-ACT"},
+        {"label": "My Trips", "message": "Show my trips"},
+    ]
+
+
+def _role_links(role: str) -> list[dict[str, str]]:
+    mapping = {
+        "passenger": [
+            {"label": "Book Prepaid Auto", "to": "/book"},
+            {"label": "My Trips & Receipts", "to": "/trips"},
+            {"label": "File / Track Grievance", "to": "/grievances"},
+        ],
+        "driver": [
+            {"label": "Driver Dashboard", "to": "/driver"},
+            {"label": "Trip Management", "to": "/driver/trips"},
+            {"label": "Printable QR ID & Sticker", "to": "/driver/qr"},
+        ],
+        "police": [
+            {"label": "Traffic Police Command Center", "to": "/police"},
+            {"label": "Approve Driver Registrations", "to": "/police/registrations"},
+            {"label": "Grievance Queue", "to": "/police/grievances"},
+        ],
+        "admin": [
+            {"label": "Police Command Center", "to": "/police"},
+            {"label": "Admin, Users & Audit Logs", "to": "/admin"},
+            {"label": "Fare Configuration", "to": "/police/fares"},
+        ],
+        "guest": [
+            {"label": "Book Prepaid Auto", "to": "/book"},
+            {"label": "Verify Driver QR", "to": "/verify"},
+            {"label": "Sign In / Demo Accounts", "to": "/login"},
+        ],
+    }
+    return mapping.get(role, mapping["guest"])
 
 
 def _load_places(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -99,13 +199,15 @@ def _find_place(fragment: str, places: list[dict[str, Any]]) -> Optional[dict[st
     q = _norm(fragment)
     if not q or len(q) < 2:
         return None
-    # Remove common filler words
-    q = re.sub(r"\b(book|an|auto|rickshaw|cab|ride|trip|ticket|fare|price|cost|from|to|me|please|pls|go|travel|take|i|want|need|the|a|at|near|check|calculate|show|estimate)\b", " ", q)
+    q = re.sub(
+        r"\b(book|an|auto|rickshaw|cab|ride|trip|ticket|fare|price|cost|from|to|me|please|pls|go|travel|take|i|want|need|the|a|at|near|check|calculate|show|estimate)\b",
+        " ",
+        q,
+    )
     q = re.sub(r"\s+", " ", q).strip()
     if not q:
         return None
 
-    # 1. Exact/substring alias match
     for aliases, canonical in PLACE_ALIASES:
         for alias in sorted(aliases, key=len, reverse=True):
             if alias in q or q == alias:
@@ -113,12 +215,10 @@ def _find_place(fragment: str, places: list[dict[str, Any]]) -> Optional[dict[st
                     if canonical in p["norm"]:
                         return p
 
-    # 2. Direct substring match on stand/landmark name
     for p in places:
         if q in p["norm"] or p["norm"].startswith(q):
             return p
 
-    # 3. Token overlap scoring (handles typos/partial names like "gopi circle" or "bus stand")
     q_tokens = {tok for tok in q.split() if len(tok) >= 3}
     if not q_tokens:
         return None
@@ -127,8 +227,9 @@ def _find_place(fragment: str, places: list[dict[str, Any]]) -> Optional[dict[st
         p_tokens = set(p["norm"].split())
         overlap = len(q_tokens & p_tokens)
         if overlap == 0:
-            # Check prefix match for words like "kuvem" -> "kuvempu"
-            overlap = sum(1 for qt in q_tokens if any(pt.startswith(qt) or qt.startswith(pt) for pt in p_tokens if len(pt) >= 4))
+            overlap = sum(
+                1 for qt in q_tokens if any(pt.startswith(qt) or qt.startswith(pt) for pt in p_tokens if len(pt) >= 4)
+            )
         if overlap > 0:
             score = overlap / max(len(q_tokens), 1)
             if p["type"] == "stand":
@@ -140,7 +241,6 @@ def _find_place(fragment: str, places: list[dict[str, Any]]) -> Optional[dict[st
 
 def _extract_places_in_order(text: str, places: list[dict[str, Any]]) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
     cleaned = text.strip()
-    # Try explicit "from X to Y" or "X to Y" pattern first
     m = ROUTE_SPLIT_RE.search(cleaned)
     if m:
         p1 = _find_place(m.group("pickup"), places)
@@ -152,7 +252,6 @@ def _extract_places_in_order(text: str, places: list[dict[str, Any]]) -> tuple[O
         if p1 and not p2:
             return p1, None
 
-    # Fallback: scan aliases in order of appearance inside the full message
     low = _norm(cleaned)
     hits: list[tuple[int, dict[str, Any]]] = []
     seen_names: set[str] = set()
@@ -194,6 +293,43 @@ def _extract_optional_trip_params(text: str) -> tuple[Optional[bool], int, float
         wait_mins = max(0.0, min(120.0, float(wm.group(1))))
 
     return is_night, luggage, wait_mins
+
+
+def _extract_amount(text: str) -> Optional[float]:
+    m = AMOUNT_RE.search(text or "")
+    if not m:
+        return None
+    try:
+        val = float(m.group(1))
+        return round(val, 2) if 0 < val < 100000 else None
+    except ValueError:
+        return None
+
+
+def _extract_rating_and_comment(text: str) -> tuple[int, str]:
+    m = RATING_RE.search(text or "")
+    rating = 5
+    comment = (text or "").strip()
+    if m:
+        num = next((g for g in m.groups() if g), None)
+        if num:
+            rating = max(1, min(5, int(num)))
+        # Strip leading "rate my trip 5 stars" phrase to yield clean comment
+        cleaned = re.sub(
+            r"^\s*(?:please\s+)?(?:rate(?:\s+my\s+trip|\s+trip)?|give\s+feedback|feedback)\s*(?:[1-5]\s*(?:stars?|/\s*5|out\s+of\s+5)?)?\s*[:\-,.]?\s*",
+            "",
+            comment,
+            flags=re.IGNORECASE,
+        ).strip()
+        comment = cleaned
+    else:
+        comment = re.sub(
+            r"^\s*(?:please\s+)?(?:rate(?:\s+my\s+trip|\s+trip)?|give\s+feedback|feedback|review\s+my\s+trip)\s*[:\-,.]?\s*",
+            "",
+            comment,
+            flags=re.IGNORECASE,
+        ).strip()
+    return rating, comment
 
 
 def _build_booking_draft(
@@ -264,6 +400,45 @@ def _build_booking_draft(
     }
 
 
+def _require_police_card(role: str, quick_actions: list[dict[str, str]]) -> dict[str, Any]:
+    return {
+        "intent": "access_denied",
+        "requires_auth": role == "guest",
+        "reply": (
+            "This action is restricted to **Shivamogga Traffic Police / Admin** accounts. "
+            "Please sign in with an authorized officer account to view operational controls."
+        ),
+        "links": [{"label": "Sign In / Switch Role", "to": "/login"}],
+        "quick_actions": quick_actions,
+    }
+
+
+def _open_grievances_card_data(conn: sqlite3.Connection, limit: int = 6) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT g.id, g.complaint_ref, g.category, g.severity, g.status, g.description,
+               g.driver_code_ref, g.vehicle_reg_ref, g.charged_amount, g.expected_amount,
+               g.repeat_alert_flag, g.incident_location, g.created_at
+        FROM grievances g
+        WHERE g.status IN ('submitted','acknowledged','under_investigation')
+        ORDER BY g.repeat_alert_flag DESC, g.id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["repeat_alert_flag"] = bool(item["repeat_alert_flag"])
+        actions = []
+        if item["status"] == "submitted":
+            actions.append("acknowledge")
+        actions.append("resolve")
+        item["actions"] = actions
+        out.append(item)
+    return out
+
+
 def handle_bot_message(
     conn: sqlite3.Connection,
     message: str,
@@ -272,24 +447,18 @@ def handle_bot_message(
     raw = (message or "").strip()
     low = _norm(raw)
     role = user["role"] if user else "guest"
+    quick_actions = _quick_actions_for_role(role)
     places = _load_places(conn)
-
-    default_quick = [
-        {"label": "Book Bus Stand → Kuvempu Univ.", "message": "Book an auto from City Bus Stand to Kuvempu University"},
-        {"label": "Fare: Railway → McGann", "message": "What is the fare from Railway Station to McGann Hospital?"},
-        {"label": "Verify KA-14-A-4821", "message": "Verify NMA-DRV-4821-ACT"},
-        {"label": "Prepaid Auto Stands", "message": "Show authorized auto stands"},
-    ]
 
     if not raw:
         return {
             "intent": "greeting",
             "reply": (
                 "Namaskara! I'm **NammaBot**, your Shivamogga Prepaid Auto assistant. "
-                "Tell me your starting point and destination (for example, *\"Book from City Bus Stand to Kuvempu University\"*) "
-                "and I'll calculate the official fare, match an authorized auto, collect simulated online payment, and generate your prepaid ticket!"
+                "I can help you book rides, check fares, verify QR codes, manage trips, file or track grievances, "
+                "and run role-authorized Driver / Traffic Police actions right inside chat."
             ),
-            "quick_actions": default_quick,
+            "quick_actions": quick_actions,
             "engine_note": "Deterministic NammaBot assistant backed by real Shivamogga Traffic Police APIs & fare engine.",
         }
 
@@ -312,7 +481,7 @@ def handle_bot_message(
                 "intent": "grievance_track",
                 "reply": f"I couldn't find complaint reference **{ref}**. Double-check the reference number or visit the Grievance Portal.",
                 "links": [{"label": "Open Grievance Portal", "to": "/grievances"}],
-                "quick_actions": default_quick,
+                "quick_actions": quick_actions,
             }
         return {
             "intent": "grievance_track",
@@ -332,13 +501,676 @@ def handle_bot_message(
                 "created_at": row["created_at"],
             },
             "links": [{"label": "Track in Grievance Portal", "to": "/grievances"}],
-            "quick_actions": default_quick,
+            "quick_actions": quick_actions,
         }
 
-    # 2. Verify driver/vehicle by QR token or KA-14 registration number
+    # 2. Police / Admin Operations (checked BEFORE booking/verify/navigate so commands never collide)
+    # 2a. Expiring permits & repeat offender alerts
+    if any(k in low for k in ("expiring permit", "repeat offender", "expiring alert", "repeat complaint alert", "compliance alert", "expiring repeat")):
+        if role not in ("police", "admin"):
+            return _require_police_card(role, quick_actions)
+        alerts = get_system_alerts(conn)
+        return {
+            "intent": "police_alerts",
+            "reply": (
+                f"Found **{len(alerts['expiring_permits'])}** expiring/expired document alert(s) "
+                f"(within {alerts['warning_days']} days) and **{len(alerts['repeat_offenders'])}** repeat-offender alert(s) "
+                f"(≥{alerts['repeat_threshold']} complaints)."
+            ),
+            "police_alerts_card": alerts,
+            "links": [
+                {"label": "Open Permits Registry", "to": "/police/permits"},
+                {"label": "Open Grievance Queue", "to": "/police/grievances"},
+            ],
+            "quick_actions": quick_actions,
+        }
+
+    # 2b. Pending drivers / approve / suspend / reject driver SMG-DR-...
+    dm_code = DRIVER_CODE_RE.search(raw)
+    is_police_drv_cmd = any(
+        k in low for k in (
+            "pending driver", "pending approval", "approve driver", "suspend driver",
+            "reject driver", "reactivate driver", "driver approval", "awaiting approval",
+        )
+    ) or (dm_code and any(k in low for k in ("approve", "suspend", "reject", "activate", "driver")))
+    if is_police_drv_cmd:
+        if role not in ("police", "admin"):
+            return _require_police_card(role, quick_actions)
+        if dm_code:
+            code = dm_code.group(1).upper()
+            rows = conn.execute(
+                """
+                SELECT d.id, d.driver_code, u.full_name, d.registration_status,
+                       v.vehicle_reg_number, v.permit_expiry, hs.name AS home_stand_name,
+                       (SELECT COUNT(*) FROM grievances g WHERE g.driver_id = d.id AND g.status != 'dismissed') AS complaint_count
+                FROM drivers d
+                JOIN users u ON u.id = d.user_id
+                LEFT JOIN vehicles v ON v.driver_id = d.id
+                LEFT JOIN auto_stands hs ON hs.id = d.home_stand_id
+                WHERE UPPER(d.driver_code) = ?
+                """,
+                (code,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT d.id, d.driver_code, u.full_name, d.registration_status,
+                       v.vehicle_reg_number, v.permit_expiry, hs.name AS home_stand_name,
+                       (SELECT COUNT(*) FROM grievances g WHERE g.driver_id = d.id AND g.status != 'dismissed') AS complaint_count
+                FROM drivers d
+                JOIN users u ON u.id = d.user_id
+                LEFT JOIN vehicles v ON v.driver_id = d.id
+                LEFT JOIN auto_stands hs ON hs.id = d.home_stand_id
+                WHERE d.registration_status = 'pending'
+                ORDER BY d.id ASC
+                LIMIT 8
+                """
+            ).fetchall()
+        drivers_out = []
+        for r in rows:
+            st = r["registration_status"]
+            actions = ["approve", "reject"] if st == "pending" else (
+                ["suspend"] if st == "active" else ["approve"]
+            )
+            drivers_out.append({**dict(r), "actions": actions})
+        msg = (
+            f"Here are **{len(drivers_out)}** driver record(s) ready for Traffic Police action:"
+            if drivers_out
+            else "No pending driver registrations found right now."
+        )
+        return {
+            "intent": "police_pending_drivers",
+            "reply": msg,
+            "police_drivers_card": {"drivers": drivers_out},
+            "links": [{"label": "Open Registrations", "to": "/police/registrations"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 2c. Exports (PDF / CSV reports)
+    if any(k in low for k in ("download pdf", "export csv", "export pdf", "export report", "export reports", "export data", "download report", "download reports", "generate report", "police report", "compliance report", "csv report", "pdf report")) or low in ("report", "reports", "export", "exports"):
+        if role not in ("police", "admin"):
+            return _require_police_card(role, quick_actions)
+        return {
+            "intent": "police_exports",
+            "reply": "Here are your instant **Traffic Police compliance & operations exports** (PDF + 5 CSV datasets):",
+            "exports_card": {
+                "items": [
+                    {"label": "PDF Operations Report", "format": "PDF", "path": "/api/police/reports/export.pdf", "filename": "nammaauto_shivamogga_report.pdf"},
+                    {"label": "Trips CSV", "format": "CSV", "path": "/api/police/reports/export.csv?type=trips", "filename": "nammaauto_trips.csv"},
+                    {"label": "Drivers CSV", "format": "CSV", "path": "/api/police/reports/export.csv?type=drivers", "filename": "nammaauto_drivers.csv"},
+                    {"label": "Complaints CSV", "format": "CSV", "path": "/api/police/reports/export.csv?type=complaints", "filename": "nammaauto_complaints.csv"},
+                    {"label": "Violations CSV", "format": "CSV", "path": "/api/police/reports/export.csv?type=violations", "filename": "nammaauto_violations.csv"},
+                    {"label": "Fares CSV", "format": "CSV", "path": "/api/police/reports/export.csv?type=fares", "filename": "nammaauto_fares.csv"},
+                ]
+            },
+            "links": [{"label": "Open Reports & Analytics", "to": "/police/reports"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 2d. Audit logs
+    if any(k in low for k in ("audit log", "audit trail", "recent activity", "system log")):
+        if role not in ("police", "admin"):
+            return _require_police_card(role, quick_actions)
+        rows = conn.execute(
+            "SELECT id, actor_name, actor_role, action, entity_type, entity_id, details_json, created_at FROM audit_logs ORDER BY id DESC LIMIT 6"
+        ).fetchall()
+        logs = [
+            {
+                "id": r["id"],
+                "actor_name": r["actor_name"],
+                "actor_role": r["actor_role"],
+                "action": r["action"],
+                "entity_type": r["entity_type"],
+                "entity_id": r["entity_id"],
+                "details": json.loads(r["details_json"] or "{}"),
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+        return {
+            "intent": "admin_audit",
+            "reply": f"Showing the latest **{len(logs)}** immutable audit trail entries:",
+            "audit_logs_card": {"items": logs},
+            "links": [{"label": "Open Full Audit Trail", "to": "/admin"}] if role == "admin" else [{"label": "Open Police Dashboard", "to": "/police"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 2e. Police live summary / KPIs
+    if any(k in low for k in ("police summary", "police live stat", "dashboard stat", "live stat", "command center stat", "police dashboard stat", "kpi")) or low in ("stats", "summary", "police stats"):
+        if role not in ("police", "admin"):
+            return _require_police_card(role, quick_actions)
+        total_drivers = conn.execute("SELECT COUNT(*) FROM drivers").fetchone()[0]
+        active_drivers = conn.execute("SELECT COUNT(*) FROM drivers WHERE registration_status = 'active'").fetchone()[0]
+        online_drivers = conn.execute("SELECT COUNT(*) FROM drivers WHERE registration_status = 'active' AND is_online = 1").fetchone()[0]
+        pending_drivers = conn.execute("SELECT COUNT(*) FROM drivers WHERE registration_status = 'pending'").fetchone()[0]
+        suspended_drivers = conn.execute("SELECT COUNT(*) FROM drivers WHERE registration_status = 'suspended'").fetchone()[0]
+        total_vehicles = conn.execute("SELECT COUNT(*) FROM vehicles").fetchone()[0]
+        total_trips = conn.execute("SELECT COUNT(*) FROM trips").fetchone()[0]
+        completed_trips = conn.execute("SELECT COUNT(*) FROM trips WHERE status = 'completed'").fetchone()[0]
+        rev_row = conn.execute(
+            "SELECT COALESCE(SUM(final_fare), 0) AS rev, COALESCE(AVG(final_fare), 0) AS avg_f FROM trips WHERE status = 'completed'"
+        ).fetchone()
+        pending_complaints = conn.execute(
+            "SELECT COUNT(*) FROM grievances WHERE status IN ('submitted','acknowledged','under_investigation')"
+        ).fetchone()[0]
+        resolved_complaints = conn.execute("SELECT COUNT(*) FROM grievances WHERE status = 'resolved'").fetchone()[0]
+        alerts = get_system_alerts(conn)
+        kpi = {
+            "total_drivers": int(total_drivers),
+            "active_drivers": int(active_drivers),
+            "online_drivers": int(online_drivers),
+            "pending_drivers": int(pending_drivers),
+            "suspended_drivers": int(suspended_drivers),
+            "total_vehicles": int(total_vehicles),
+            "total_trips": int(total_trips),
+            "completed_trips": int(completed_trips),
+            "total_revenue": round(float(rev_row["rev"] or 0), 2),
+            "avg_fare": round(float(rev_row["avg_f"] or 0), 2),
+            "pending_complaints": int(pending_complaints),
+            "resolved_complaints": int(resolved_complaints),
+            "expiring_alerts_count": len(alerts["expiring_permits"]),
+            "repeat_offenders_count": len(alerts["repeat_offenders"]),
+        }
+        return {
+            "intent": "police_summary",
+            "reply": (
+                f"Live **NammaAuto Shivamogga** snapshot: **{online_drivers}/{active_drivers}** active drivers online, "
+                f"**{pending_drivers}** pending approval, **{completed_trips}/{total_trips}** trips completed "
+                f"(₹{kpi['total_revenue']:.0f} revenue), **{pending_complaints}** open complaints."
+            ),
+            "police_kpi_card": kpi,
+            "links": [{"label": "Open Police Command Center", "to": "/police"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 2f. Open / pending grievances queue (police/admin)
+    if any(k in low for k in ("open complaint", "pending grievance", "open grievance", "police grievance", "pending complaint")):
+        if role not in ("police", "admin"):
+            return _require_police_card(role, quick_actions)
+        items = _open_grievances_card_data(conn)
+        return {
+            "intent": "police_grievances",
+            "reply": f"There are **{len(items)}** open grievance(s) shown below — acknowledge or resolve directly:",
+            "police_grievances_card": {"items": items},
+            "links": [{"label": "Open Full Grievance Queue", "to": "/police/grievances"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 3. Driver Operations
+    # 3a. Go online / offline availability toggle
+    if any(k in low for k in ("go online", "go offline", "set available", "set unavailable", "toggle online", "offline mode", "online mode", "online offline")):
+        if role != "driver":
+            return {
+                "intent": "driver_status",
+                "requires_auth": role == "guest",
+                "reply": "Online/Offline availability toggling is for **Driver** accounts. Sign in as a demo driver (e.g., `driver1@shivamogga.demo`) to toggle availability.",
+                "links": [{"label": "Sign In as Driver", "to": "/login"}],
+                "quick_actions": quick_actions,
+            }
+        drow = conn.execute(
+            """
+            SELECT d.id, d.driver_code, d.is_online, d.registration_status, v.vehicle_reg_number
+            FROM drivers d
+            LEFT JOIN vehicles v ON v.driver_id = d.id
+            WHERE d.user_id = ?
+            LIMIT 1
+            """,
+            (user["id"],),
+        ).fetchone()
+        if not drow:
+            return {"intent": "driver_status", "reply": "No driver profile is linked to this account.", "quick_actions": quick_actions}
+        desired = False if ("offline" in low or "unavailable" in low) else True
+        if "online offline" in low or "toggle" in low:
+            desired = not bool(drow["is_online"])
+        return {
+            "intent": "driver_status",
+            "reply": (
+                f"Ready to switch **{drow['driver_code']}** (`{drow['vehicle_reg_number'] or '-'}`) "
+                f"to **{'ONLINE' if desired else 'OFFLINE'}**?"
+            ),
+            "driver_toggle_card": {
+                "desired_online": desired,
+                "current_online": bool(drow["is_online"]),
+                "driver_code": drow["driver_code"],
+                "registration_status": drow["registration_status"],
+                "vehicle_reg_number": drow["vehicle_reg_number"],
+            },
+            "links": [{"label": "Open Driver Dashboard", "to": "/driver"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 3b. Report operational issue
+    if any(k in low for k in ("report issue", "operational issue", "stand issue")):
+        if role != "driver":
+            return {
+                "intent": "driver_issue",
+                "requires_auth": role == "guest",
+                "reply": "Operational stand/meter issue reporting is for **Driver** accounts. Citizens can file safety/fare complaints in the Grievance Portal.",
+                "links": [{"label": "Open Grievance Portal", "to": "/grievances"}],
+                "quick_actions": quick_actions,
+            }
+        desc = re.sub(r"^\s*(?:please\s+)?(?:report\s+issue|operational\s+issue|stand\s+issue)\s*[:\-]?\s*", "", raw, flags=re.IGNORECASE).strip()
+        if not desc:
+            desc = "Operational issue reported via NammaBot."
+        issue_type = "meter" if "meter" in low else ("stand" if "stand" in low else ("vehicle" if "vehicle" in low else "other"))
+        return {
+            "intent": "driver_issue",
+            "reply": "Review and click **Submit Issue** below to alert Shivamogga Traffic Police:",
+            "driver_issue_draft": {"issue_type": issue_type, "description": desc},
+            "links": [{"label": "Open Driver Dashboard", "to": "/driver"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 3c. Renew permit request
+    if re.search(r"\brenew\s+(?:my\s+)?(?:permit|licen[cs]e|registration|document|doc|fc|insurance)", low) or any(k in low for k in ("request renewal", "permit renewal")):
+        if role != "driver":
+            return {
+                "intent": "driver_renew",
+                "requires_auth": role == "guest",
+                "reply": "Permit/licence renewal requests are for **Driver** accounts. Traffic Police can manage permits in the Permits Registry.",
+                "links": [{"label": "Open Permits Registry", "to": "/police/permits"}] if role in ("police", "admin") else [{"label": "Sign In as Driver", "to": "/login"}],
+                "quick_actions": quick_actions,
+            }
+        notes = re.sub(r"^\s*(?:please\s+)?(?:renew\s+permit|request\s+renewal|permit\s+renewal|renew\s+licen[cs]e)\s*[:\-]?\s*", "", raw, flags=re.IGNORECASE).strip()
+        return {
+            "intent": "driver_renew",
+            "reply": "Click **Submit Renewal Request** below to notify Traffic Police for your permit/document renewal:",
+            "driver_renew_draft": {"notes": notes or "Requesting permit/document renewal via NammaBot."},
+            "links": [{"label": "Open Driver Dashboard", "to": "/driver"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 3d. Driver incoming ride requests / accept / start / complete
+    if any(k in low for k in ("ride request", "incoming booking", "incoming ride", "accept trip", "start trip", "complete trip", "active request", "pending ride")):
+        if role != "driver":
+            return {
+                "intent": "driver_requests",
+                "requires_auth": role == "guest",
+                "reply": "Incoming ride controls are for **Driver** accounts. Sign in as a driver to accept, start, or complete trips.",
+                "links": [{"label": "Sign In as Driver", "to": "/login"}],
+                "quick_actions": quick_actions,
+            }
+        drv = conn.execute("SELECT id, driver_code FROM drivers WHERE user_id = ?", (user["id"],)).fetchone()
+        if not drv:
+            return {"intent": "driver_requests", "reply": "No driver profile linked to this account.", "quick_actions": quick_actions}
+        rows = conn.execute(
+            """
+            SELECT t.id, t.trip_ref, t.pickup_name, t.drop_name, t.status,
+                   t.estimated_fare, t.final_fare, t.distance_km, pu.full_name AS passenger_name
+            FROM trips t
+            JOIN users pu ON pu.id = t.passenger_id
+            WHERE t.driver_id = ? AND t.status IN ('requested','accepted','arrived','in_progress')
+            ORDER BY t.id DESC LIMIT 5
+            """,
+            (drv["id"],),
+        ).fetchall()
+        trips_out = []
+        for r in rows:
+            st = r["status"]
+            actions = ["accept", "reject"] if st == "requested" else (["start"] if st in ("accepted", "arrived") else ["complete"])
+            trips_out.append({**dict(r), "actions": actions})
+        return {
+            "intent": "driver_requests",
+            "reply": (
+                f"You have **{len(trips_out)}** active/incoming trip(s) — use the inline buttons below:"
+                if trips_out
+                else "No incoming or active ride requests right now. Make sure you are **Online** to receive bookings."
+            ),
+            "driver_trips_card": {"driver_code": drv["driver_code"], "trips": trips_out},
+            "links": [{"label": "Open Driver Trips", "to": "/driver/trips"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 3e. Driver summary: earnings, permit countdown, QR
+    if any(k in low for k in ("my earning", "driver stat", "driver summary", "my permit", "my qr")) or (role == "driver" and low in ("earnings", "permit", "qr")):
+        if role != "driver":
+            return {
+                "intent": "driver_summary",
+                "requires_auth": role == "guest",
+                "reply": "Driver earnings, permit countdown, and personal QR card are available after signing in as a **Driver**.",
+                "links": [{"label": "Sign In as Driver", "to": "/login"}],
+                "quick_actions": quick_actions,
+            }
+        drow = conn.execute(
+            """
+            SELECT d.*, u.full_name, v.vehicle_reg_number, v.permit_number, v.permit_expiry
+            FROM drivers d
+            JOIN users u ON u.id = d.user_id
+            LEFT JOIN vehicles v ON v.driver_id = d.id
+            WHERE d.user_id = ?
+            LIMIT 1
+            """,
+            (user["id"],),
+        ).fetchone()
+        if not drow:
+            return {"intent": "driver_summary", "reply": "No driver profile found for your account.", "quick_actions": quick_actions}
+        completed = conn.execute("SELECT COUNT(*) FROM trips WHERE driver_id = ? AND status = 'completed'", (drow["id"],)).fetchone()[0]
+        earnings = conn.execute("SELECT COALESCE(SUM(final_fare), 0) FROM trips WHERE driver_id = ? AND status = 'completed'", (drow["id"],)).fetchone()[0]
+        p_status, p_days = compute_permit_status(
+            drow["permit_expiry"],
+            "suspended" if drow["registration_status"] == "suspended" else "active",
+        )
+        alerts = get_driver_alerts(conn, drow["id"])
+        return {
+            "intent": "driver_summary",
+            "reply": (
+                f"**{drow['full_name']}** (`{drow['driver_code']}`): **{completed}** completed trips, "
+                f"**₹{float(earnings or 0):.0f}** total earnings, rating **{float(drow['rating_avg'] or 0):.1f}/5**, "
+                f"permit **{p_status.replace('_', ' ').upper()}**."
+            ),
+            "driver_summary_card": {
+                "driver_code": drow["driver_code"],
+                "driver_name": drow["full_name"],
+                "vehicle_reg_number": drow["vehicle_reg_number"],
+                "registration_status": drow["registration_status"],
+                "is_online": bool(drow["is_online"]),
+                "completed_trips": int(completed),
+                "total_earnings": round(float(earnings or 0), 2),
+                "rating_avg": round(float(drow["rating_avg"] or 4.5), 2),
+                "permit_number": drow["permit_number"],
+                "permit_expiry": drow["permit_expiry"],
+                "permit_status": p_status,
+                "permit_days_left": p_days,
+                "qr_token": drow["qr_token"],
+                "qr_image_url": f"/api/qr/{drow['qr_token']}.png",
+                "verify_path": f"/verify/{drow['qr_token']}",
+                "alerts": alerts,
+            },
+            "links": [{"label": "Open Printable QR Card", "to": "/driver/qr"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 4. Passenger / Shared Action Intents
+    # 4a. Cancel trip
+    if any(k in low for k in ("cancel my trip", "cancel trip", "cancel active trip", "cancel booking", "cancel ride", "cancel auto")):
+        if not user:
+            return {
+                "intent": "trip_cancel",
+                "requires_auth": True,
+                "reply": "Please **sign in** so I can locate your unstarted trip and cancel it safely.",
+                "links": [{"label": "Sign In", "to": "/login"}],
+                "quick_actions": quick_actions,
+            }
+        tm_c = TRIP_REF_RE.search(raw)
+        if tm_c:
+            ref = tm_c.group(1).upper()
+            row = conn.execute(
+                """
+                SELECT t.*, du.full_name AS driver_name, v.vehicle_reg_number
+                FROM trips t
+                LEFT JOIN drivers d ON d.id = t.driver_id
+                LEFT JOIN users du ON du.id = d.user_id
+                LEFT JOIN vehicles v ON v.id = t.vehicle_id
+                WHERE UPPER(t.trip_ref) = ? AND (t.passenger_id = ? OR ? IN ('police','admin'))
+                LIMIT 1
+                """,
+                (ref, user["id"], role),
+            ).fetchone()
+        else:
+            clause = "t.status IN ('requested','accepted','arrived')" if role in ("police", "admin") else "t.passenger_id = ? AND t.status IN ('requested','accepted','arrived')"
+            params: tuple[Any, ...] = () if role in ("police", "admin") else (user["id"],)
+            row = conn.execute(
+                f"""
+                SELECT t.*, du.full_name AS driver_name, v.vehicle_reg_number
+                FROM trips t
+                LEFT JOIN drivers d ON d.id = t.driver_id
+                LEFT JOIN users du ON du.id = d.user_id
+                LEFT JOIN vehicles v ON v.id = t.vehicle_id
+                WHERE {clause}
+                ORDER BY t.id DESC LIMIT 1
+                """,
+                params,
+            ).fetchone()
+        if not row:
+            return {
+                "intent": "trip_cancel",
+                "reply": "You don't have any unstarted trip (`requested`/`accepted`/`arrived`) that can be cancelled right now.",
+                "links": [{"label": "View My Trips", "to": "/trips"}],
+                "quick_actions": quick_actions,
+            }
+        if row["status"] not in ("requested", "accepted", "arrived"):
+            return {
+                "intent": "trip_cancel",
+                "reply": f"Trip **{row['trip_ref']}** is currently **{row['status']}** and cannot be cancelled.",
+                "links": [{"label": "View My Trips", "to": "/trips"}],
+                "quick_actions": quick_actions,
+            }
+        return {
+            "intent": "trip_cancel",
+            "reply": f"Confirm cancellation for trip **{row['trip_ref']}** ({row['pickup_name']} → {row['drop_name']}):",
+            "trip_action_card": {
+                "action": "cancel",
+                "trip_id": row["id"],
+                "trip_ref": row["trip_ref"],
+                "pickup_name": row["pickup_name"],
+                "drop_name": row["drop_name"],
+                "status": row["status"],
+                "estimated_fare": row["estimated_fare"],
+                "final_fare": row["final_fare"],
+                "driver_name": row["driver_name"],
+                "vehicle_reg_number": row["vehicle_reg_number"],
+            },
+            "links": [{"label": "View My Trips", "to": "/trips"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 4b. Rate / Feedback on completed trip
+    if any(k in low for k in ("rate my trip", "rate trip", "give feedback", "review my trip", "review my ride", "leave feedback")) or bool(RATING_RE.search(raw)):
+        if not user:
+            return {
+                "intent": "trip_feedback",
+                "requires_auth": True,
+                "reply": "Please **sign in** so I can link your rating and feedback to your completed trip.",
+                "links": [{"label": "Sign In", "to": "/login"}],
+                "quick_actions": quick_actions,
+            }
+        rating, comment = _extract_rating_and_comment(raw)
+        # Prefer latest completed unrated trip
+        row = conn.execute(
+            """
+            SELECT t.*, du.full_name AS driver_name, v.vehicle_reg_number
+            FROM trips t
+            LEFT JOIN drivers d ON d.id = t.driver_id
+            LEFT JOIN users du ON du.id = d.user_id
+            LEFT JOIN vehicles v ON v.id = t.vehicle_id
+            LEFT JOIN feedback f ON f.trip_id = t.id
+            WHERE t.passenger_id = ? AND t.status = 'completed' AND f.id IS NULL
+            ORDER BY t.id DESC LIMIT 1
+            """,
+            (user["id"],),
+        ).fetchone()
+        if not row:
+            row = conn.execute(
+                """
+                SELECT t.*, du.full_name AS driver_name, v.vehicle_reg_number
+                FROM trips t
+                LEFT JOIN drivers d ON d.id = t.driver_id
+                LEFT JOIN users du ON du.id = d.user_id
+                LEFT JOIN vehicles v ON v.id = t.vehicle_id
+                WHERE t.passenger_id = ? AND t.status = 'completed'
+                ORDER BY t.id DESC LIMIT 1
+                """,
+                (user["id"],),
+            ).fetchone()
+        if not row:
+            return {
+                "intent": "trip_feedback",
+                "reply": "You don't have any completed trips available to rate yet.",
+                "links": [{"label": "View My Trips", "to": "/trips"}],
+                "quick_actions": quick_actions,
+            }
+        return {
+            "intent": "trip_feedback",
+            "reply": f"Submit your rating & feedback for **{row['trip_ref']}** ({row['driver_name'] or 'Driver'} • `{row['vehicle_reg_number'] or '-'}`):",
+            "feedback_draft": {
+                "trip_id": row["id"],
+                "trip_ref": row["trip_ref"],
+                "pickup_name": row["pickup_name"],
+                "drop_name": row["drop_name"],
+                "driver_name": row["driver_name"],
+                "vehicle_reg_number": row["vehicle_reg_number"],
+                "final_fare": row["final_fare"],
+                "rating": rating,
+                "comment": comment,
+            },
+            "links": [{"label": "View My Trips", "to": "/trips"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 4c. Notifications & mark all read
+    if any(k in low for k in ("mark all read", "mark notifications read", "notification", "my alert", "unread alert")) or low in ("alerts",):
+        if not user:
+            return {
+                "intent": "notifications",
+                "requires_auth": True,
+                "reply": "Please **sign in** to view your notifications and alerts.",
+                "links": [{"label": "Sign In", "to": "/login"}],
+                "quick_actions": quick_actions,
+            }
+        if role == "admin":
+            rows = conn.execute(
+                "SELECT * FROM notifications WHERE user_id = ? OR target_role IN ('admin','police') ORDER BY id DESC LIMIT 5",
+                (user["id"],),
+            ).fetchall()
+            unread = conn.execute(
+                "SELECT COUNT(*) FROM notifications WHERE (user_id = ? OR target_role IN ('admin','police')) AND is_read = 0",
+                (user["id"],),
+            ).fetchone()[0]
+        else:
+            rows = conn.execute(
+                "SELECT * FROM notifications WHERE user_id = ? OR target_role = ? ORDER BY id DESC LIMIT 5",
+                (user["id"], role),
+            ).fetchall()
+            unread = conn.execute(
+                "SELECT COUNT(*) FROM notifications WHERE (user_id = ? OR target_role = ?) AND is_read = 0",
+                (user["id"], role),
+            ).fetchone()[0]
+        mark_all = "mark" in low and "read" in low
+        items = [{**dict(r), "is_read": bool(r["is_read"])} for r in rows]
+        return {
+            "intent": "notifications",
+            "reply": (
+                "Click **Mark All Read** below to clear your unread notifications:"
+                if mark_all
+                else f"You have **{int(unread)}** unread notification(s). Showing latest {len(items)}:"
+            ),
+            "notifications_card": {
+                "unread_count": int(unread),
+                "items": items,
+                "mark_all_read": mark_all,
+            },
+            "quick_actions": quick_actions,
+        }
+
+    # 4d. My complaints / grievances
+    if any(k in low for k in ("my complaint", "my grievance", "list complaint", "list grievance", "show complaint", "show grievance")):
+        if not user:
+            return {
+                "intent": "my_grievances",
+                "requires_auth": True,
+                "reply": "Please **sign in** to view your submitted complaints, or enter a `SMG-CMP-...` reference number to track anonymously.",
+                "links": [{"label": "Open Grievance Portal", "to": "/grievances"}],
+                "quick_actions": quick_actions,
+            }
+        if role in ("police", "admin"):
+            items = _open_grievances_card_data(conn)
+            return {
+                "intent": "my_grievances",
+                "reply": f"Showing **{len(items)}** open complaint(s) from the Traffic Police queue:",
+                "police_grievances_card": {"items": items},
+                "links": [{"label": "Open Full Grievance Queue", "to": "/police/grievances"}],
+                "quick_actions": quick_actions,
+            }
+        rows = conn.execute(
+            "SELECT id, complaint_ref, category, severity, status, description, resolution_summary, created_at FROM grievances WHERE reporter_user_id = ? ORDER BY id DESC LIMIT 5",
+            (user["id"],),
+        ).fetchall()
+        glist = [dict(r) for r in rows]
+        if not glist:
+            return {
+                "intent": "my_grievances",
+                "reply": "You haven't submitted any grievances yet.",
+                "links": [{"label": "Open Grievance Portal", "to": "/grievances"}],
+                "quick_actions": quick_actions,
+            }
+        return {
+            "intent": "my_grievances",
+            "reply": f"Here are your **{len(glist)}** most recent complaint(s):",
+            "grievances_list": glist,
+            "links": [{"label": "Open Grievance Portal", "to": "/grievances"}],
+            "quick_actions": quick_actions,
+        }
+
+    # 4e. Current Fare Chart summary
+    if any(k in low for k in ("fare chart", "current fare", "minimum fare", "night charge", "night surcharge", "per km rate", "tariff", "rate card", "fare rule", "standard fare")):
+        rule = get_active_fare_rule(conn)
+        return {
+            "intent": "fare_chart",
+            "reply": (
+                f"Official **Shivamogga Traffic Police Standardized Fare Chart** (Rule **v{rule['version']} — {rule['label']}**): "
+                f"Minimum **₹{rule['minimum_fare']:.0f}** for first **{rule['base_distance_km']} km**, "
+                f"then **₹{rule['per_km_rate']:.2f}/km**, night surcharge **{rule['night_surcharge_pct']:.0f}%** "
+                f"({rule['night_start_hour']:02d}:00–{rule['night_end_hour']:02d}:00)."
+            ),
+            "fare_rule_card": {
+                "version": rule["version"],
+                "label": rule["label"],
+                "minimum_fare": rule["minimum_fare"],
+                "base_distance_km": rule["base_distance_km"],
+                "per_km_rate": rule["per_km_rate"],
+                "night_surcharge_pct": rule["night_surcharge_pct"],
+                "night_start_hour": rule["night_start_hour"],
+                "night_end_hour": rule["night_end_hour"],
+                "waiting_per_min": rule["waiting_per_min"],
+                "luggage_fee": rule["luggage_fee"],
+                "prepaid_fee": rule["prepaid_fee"],
+                "effective_from": rule["effective_from"],
+                "notes": rule.get("notes", ""),
+            },
+            "links": [
+                {"label": "Open Fare Calculator", "to": "/fare-calculator"},
+                {"label": "Book Prepaid Auto", "to": "/book"},
+            ],
+            "quick_actions": quick_actions,
+        }
+
+    # 5. Quick Navigate intent (explicit navigation verb targeting a known portal page)
+    nm = NAV_VERB_RE.match(raw)
+    if nm:
+        target_frag = _norm(nm.group(1))
+        # Avoid hijacking booking phrases like "take me to Kuvempu University" or "go to Airport"
+        if not any(kw in target_frag for kw in ("kuvempu", "university", "bus stand", "railway", "mcgann", "airport", "bhadravathi", "sahyadri", "jnnce", "gopi", "durgigudi")):
+            matched_page = None
+            for pg in NAV_PAGES:
+                if any(alias in target_frag or target_frag == alias for alias in sorted(pg["aliases"], key=len, reverse=True)):
+                    matched_page = pg
+                    break
+            if matched_page:
+                allowed = matched_page["roles"]
+                if allowed and role not in allowed:
+                    return {
+                        "intent": "access_denied",
+                        "requires_auth": role == "guest",
+                        "reply": (
+                            f"**{matched_page['label']}** requires role: **{', '.join(allowed)}**. "
+                            f"Please sign in with an authorized account to open it."
+                        ),
+                        "links": [{"label": "Sign In / Switch Role", "to": "/login"}],
+                        "quick_actions": quick_actions,
+                    }
+                return {
+                    "intent": "navigate",
+                    "reply": f"Opening **{matched_page['label']}** (`{matched_page['path']}`).",
+                    "navigate_to": matched_page["path"],
+                    "navigate_label": matched_page["label"],
+                    "links": [{"label": f"Open {matched_page['label']}", "to": matched_page["path"]}],
+                    "quick_actions": quick_actions,
+                }
+
+    # 6. Verify driver/vehicle by QR token or KA-14 registration number
     qm = QR_TOKEN_RE.search(raw)
     vm = VEHICLE_REG_RE.search(raw)
-    if qm or vm or any(k in low for k in ("verify ", "check qr", "scan qr", "check auto", "check driver")):
+    if qm or (vm and not any(k in low for k in ("complain", "overcharg", "refus", "rude", "unsafe", "harass", "cheat", "report", "scam"))) or any(k in low for k in ("verify ", "check qr", "scan qr", "check auto", "check driver")):
         token_or_reg = None
         if qm:
             token_or_reg = qm.group(1).upper()
@@ -373,7 +1205,7 @@ def handle_bot_message(
                         "message": "Not found in authorized registry. Do not board without verification.",
                     },
                     "links": [{"label": "Open QR Verify & Report Mismatch", "to": "/verify"}],
-                    "quick_actions": default_quick,
+                    "quick_actions": quick_actions,
                 }
             p_status, days_left = compute_permit_status(row["permit_expiry"]) if row["permit_expiry"] else ("expired", -1)
             reg_status = row["registration_status"]
@@ -402,10 +1234,10 @@ def handle_bot_message(
                     "rating_avg": row["rating_avg"],
                 },
                 "links": [{"label": "Open Full Verification Page", "to": f"/verify/{row['qr_token']}"}],
-                "quick_actions": default_quick,
+                "quick_actions": quick_actions,
             }
 
-    # 3. Specific trip / ticket lookup
+    # 7. Specific trip / ticket lookup
     tm = TRIP_REF_RE.search(raw)
     if tm or any(k in low for k in ("my trip", "my ticket", "last ticket", "latest ticket", "last trip", "booking status", "trip history")):
         if not user:
@@ -414,7 +1246,7 @@ def handle_bot_message(
                 "reply": "Please **sign in** (or click Demo Passenger login) so I can safely fetch your personal trips and prepaid tickets.",
                 "requires_auth": True,
                 "links": [{"label": "Sign In / Demo Login", "to": "/login"}],
-                "quick_actions": default_quick,
+                "quick_actions": quick_actions,
             }
         ref = tm.group(1).upper() if tm else None
         if ref:
@@ -432,47 +1264,46 @@ def handle_bot_message(
                 """,
                 (ref, ref, user["id"], role),
             ).fetchall()
+        elif role in ("police", "admin"):
+            rows = conn.execute(
+                """
+                SELECT t.*, d.driver_code, d.qr_token AS driver_qr_token,
+                       du.full_name AS driver_name, v.vehicle_reg_number
+                FROM trips t
+                LEFT JOIN drivers d ON d.id = t.driver_id
+                LEFT JOIN users du ON du.id = d.user_id
+                LEFT JOIN vehicles v ON v.id = t.vehicle_id
+                ORDER BY t.id DESC LIMIT 4
+                """
+            ).fetchall()
+        elif role == "driver":
+            rows = conn.execute(
+                """
+                SELECT t.*, d.driver_code, d.qr_token AS driver_qr_token,
+                       du.full_name AS driver_name, v.vehicle_reg_number
+                FROM trips t
+                JOIN drivers d ON d.id = t.driver_id
+                LEFT JOIN users du ON du.id = d.user_id
+                LEFT JOIN vehicles v ON v.id = t.vehicle_id
+                WHERE d.user_id = ?
+                ORDER BY t.id DESC LIMIT 4
+                """,
+                (user["id"],),
+            ).fetchall()
         else:
-            if role in ("police", "admin"):
-                rows = conn.execute(
-                    """
-                    SELECT t.*, d.driver_code, d.qr_token AS driver_qr_token,
-                           du.full_name AS driver_name, v.vehicle_reg_number
-                    FROM trips t
-                    LEFT JOIN drivers d ON d.id = t.driver_id
-                    LEFT JOIN users du ON du.id = d.user_id
-                    LEFT JOIN vehicles v ON v.id = t.vehicle_id
-                    ORDER BY t.id DESC LIMIT 4
-                    """
-                ).fetchall()
-            elif role == "driver":
-                rows = conn.execute(
-                    """
-                    SELECT t.*, d.driver_code, d.qr_token AS driver_qr_token,
-                           du.full_name AS driver_name, v.vehicle_reg_number
-                    FROM trips t
-                    JOIN drivers d ON d.id = t.driver_id
-                    LEFT JOIN users du ON du.id = d.user_id
-                    LEFT JOIN vehicles v ON v.id = t.vehicle_id
-                    WHERE d.user_id = ?
-                    ORDER BY t.id DESC LIMIT 4
-                    """,
-                    (user["id"],),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT t.*, d.driver_code, d.qr_token AS driver_qr_token,
-                           du.full_name AS driver_name, v.vehicle_reg_number
-                    FROM trips t
-                    LEFT JOIN drivers d ON d.id = t.driver_id
-                    LEFT JOIN users du ON du.id = d.user_id
-                    LEFT JOIN vehicles v ON v.id = t.vehicle_id
-                    WHERE t.passenger_id = ?
-                    ORDER BY t.id DESC LIMIT 4
-                    """,
-                    (user["id"],),
-                ).fetchall()
+            rows = conn.execute(
+                """
+                SELECT t.*, d.driver_code, d.qr_token AS driver_qr_token,
+                       du.full_name AS driver_name, v.vehicle_reg_number
+                FROM trips t
+                LEFT JOIN drivers d ON d.id = t.driver_id
+                LEFT JOIN users du ON du.id = d.user_id
+                LEFT JOIN vehicles v ON v.id = t.vehicle_id
+                WHERE t.passenger_id = ?
+                ORDER BY t.id DESC LIMIT 4
+                """,
+                (user["id"],),
+            ).fetchall()
 
         trips_out = [
             {
@@ -495,17 +1326,53 @@ def handle_bot_message(
             return {
                 "intent": "my_trips",
                 "reply": "You don't have any matching trips yet. Tell me a starting place and destination and I'll book one for you!",
-                "quick_actions": default_quick,
+                "quick_actions": quick_actions,
             }
         return {
             "intent": "my_trips",
             "reply": f"Here are your **{len(trips_out)}** most recent trip(s) and ticket downloads:",
             "trips_list": trips_out,
             "links": [{"label": "View All Trips & Receipts", "to": "/trips" if role == "passenger" else "/driver/trips"}],
-            "quick_actions": default_quick,
+            "quick_actions": quick_actions,
         }
 
-    # 4. Booking or Fare Calculation intent (also catches direct "City Bus Stand to Kuvempu University")
+    # 8. Grievance / Complaint reporting intent (runs BEFORE booking so "auto driver overcharged me" never triggers booking_clarify)
+    if any(k in low for k in ("complain", "complaint", "grievance", "overcharg", "refus", "rude", "unsafe", "harass", "cheat", "report driver", "scam", "extra money", "file complaint")):
+        analysis = classify_complaint(raw)
+        charged = _extract_amount(raw)
+        tm_ref = TRIP_REF_RE.search(raw)
+        vm_ref = VEHICLE_REG_RE.search(raw)
+        dm_ref = DRIVER_CODE_RE.search(raw)
+        vreg_clean = re.sub(r"\s+", "-", vm_ref.group(1).upper()) if vm_ref else None
+        draft = {
+            "description": raw,
+            "category": analysis["category"],
+            "severity": analysis["severity"],
+            "confidence": analysis["confidence"],
+            "matched_keywords": analysis["matched_keywords"],
+            "note": analysis["note"],
+            "charged_amount": charged,
+            "trip_ref": tm_ref.group(1).upper() if tm_ref else None,
+            "vehicle_reg_number": vreg_clean,
+            "driver_code": dm_ref.group(1).upper() if dm_ref else None,
+        }
+        return {
+            "intent": "grievance_report",
+            "reply": (
+                f"I'm sorry you experienced that. Our AI-assisted triage classified this as "
+                f"**{analysis['category'].replace('_', ' ').title()}** (severity: **{analysis['severity'].upper()}**, "
+                f"confidence: **{int(analysis['confidence'] * 100)}%**)"
+                + (f" — detected charged amount **₹{charged:.0f}**." if charged else ".")
+                + "\nReview and click **Submit Complaint Now** below, or attach evidence photos in the Grievance Portal."
+            ),
+            "ai_triage": analysis,
+            "grievance_draft": draft,
+            "links": [{"label": "File Grievance with Evidence", "to": "/grievances"}],
+            "quick_actions": quick_actions,
+            "engine_note": analysis["note"],
+        }
+
+    # 9. Booking or Fare Calculation intent
     has_booking_words = any(
         w in low for w in ("book", "ride", "auto", "trip", "take me", "go from", "travel", "drop me", "pickup", "ticket", "pay")
     )
@@ -550,7 +1417,6 @@ def handle_bot_message(
                 ],
                 "engine_note": "Fare calculated via real Shivamogga standardized rule (Haversine × road tortuosity factor). Payment step is simulated for hackathon demo.",
             }
-        # If user wanted to book/fare but missed one or both locations, guide them clearly!
         if any(w in low for w in ("book", "ride", "take me", "travel", "fare", "cost", "price", "ticket")):
             if pickup and not drop:
                 return {
@@ -580,27 +1446,10 @@ def handle_bot_message(
                     "• *\"From Railway Station to McGann Hospital\"*\n"
                     "• *\"Fare from Gopi Circle to Airport\"*"
                 ),
-                "quick_actions": default_quick,
+                "quick_actions": quick_actions,
             }
 
-    # 5. Grievance / Complaint reporting intent (runs real NLP categorizer)
-    if any(k in low for k in ("complain", "complaint", "grievance", "overcharg", "refus", "rude", "unsafe", "harass", "cheat", "report driver", "scam", "extra money")):
-        analysis = classify_complaint(raw)
-        return {
-            "intent": "grievance_report",
-            "reply": (
-                f"I'm sorry you experienced that. Our AI-assisted triage classified this as "
-                f"**{analysis['category'].replace('_', ' ').title()}** (severity: **{analysis['severity'].upper()}**, "
-                f"confidence: **{int(analysis['confidence'] * 100)}%**).\n"
-                f"Open the Grievance Portal to attach evidence photo/trip details and get a tracking ID (`SMG-CMP-...`)."
-            ),
-            "ai_triage": analysis,
-            "links": [{"label": "File Grievance with Evidence", "to": "/grievances"}],
-            "quick_actions": default_quick,
-            "engine_note": analysis["note"],
-        }
-
-    # 6. Auto stands / nearby prepaid stands
+    # 10. Auto stands / nearby prepaid stands
     if any(k in low for k in ("stand", "stands", "booth", "nearest", "location", "map", "where")):
         stand_rows = conn.execute(
             """
@@ -619,49 +1468,22 @@ def handle_bot_message(
             "reply": "Here are the top authorized prepaid auto stands in Shivamogga with live online auto counts:",
             "stands_list": stands_list,
             "links": [{"label": "Open Interactive Stands Map", "to": "/stands"}],
-            "quick_actions": default_quick,
+            "quick_actions": quick_actions,
         }
 
-    # 7. Greeting / Help / Role-guided assistant
-    role_tips = {
-        "passenger": [
-            {"label": "Book Prepaid Auto", "to": "/book"},
-            {"label": "My Trips & Receipts", "to": "/trips"},
-            {"label": "File / Track Grievance", "to": "/grievances"},
-        ],
-        "driver": [
-            {"label": "Driver Dashboard (Online/Requests)", "to": "/driver"},
-            {"label": "Trip Management", "to": "/driver/trips"},
-            {"label": "Printable QR ID & Sticker", "to": "/driver/qr"},
-        ],
-        "police": [
-            {"label": "Traffic Police Command Center", "to": "/police"},
-            {"label": "Approve Driver Registrations", "to": "/police/registrations"},
-            {"label": "Grievance Queue", "to": "/police/grievances"},
-        ],
-        "admin": [
-            {"label": "Police Command Center", "to": "/police"},
-            {"label": "Admin, Users & Audit Logs", "to": "/admin"},
-            {"label": "Fare Configuration", "to": "/police/fares"},
-        ],
-        "guest": [
-            {"label": "Book Prepaid Auto", "to": "/book"},
-            {"label": "Verify Driver QR", "to": "/verify"},
-            {"label": "Sign In / Demo Accounts", "to": "/login"},
-        ],
-    }
+    # 11. Greeting / Help / Role-guided assistant
     if any(k in low for k in ("hi", "hello", "hey", "namaskara", "help", "guide", "what can you do", "menu")):
         return {
             "intent": "help",
             "reply": (
-                "Namaskara! I'm **NammaBot**, your guided assistant for **NammaAuto Shivamogga**. I can actually complete tasks for you right inside chat:\n"
-                "• **Book & Pay + Generate Ticket:** *\"Book from City Bus Stand to Kuvempu University\"*\n"
-                "• **Standardized Fare Check:** *\"Fare from Railway Station to McGann Hospital\"*\n"
-                "• **QR / Auto Verification:** *\"Verify NMA-DRV-4821-ACT\"* or *\"Verify KA-14-A-4821\"*\n"
-                "• **Stands, Trips & Grievances:** *\"Show auto stands\"*, *\"My tickets\"*, or *\"Driver overcharged me\"*"
+                "Namaskara! I'm **NammaBot**, your guided assistant for **NammaAuto Shivamogga**. I can handle everyday tasks across every portal role:\n"
+                "• **Book, Pay & Ticket:** *\"Book from City Bus Stand to Kuvempu University\"*\n"
+                "• **Fare Chart & Calculator:** *\"Show current fare chart\"* or *\"Fare from Railway to McGann\"*\n"
+                "• **Trips & Safety:** *\"Cancel my trip\"*, *\"Rate 5 stars great driver\"*, *\"Driver overcharged me ₹250\"*, *\"Verify NMA-DRV-4821-ACT\"*\n"
+                "• **Driver & Police Ops:** *\"Go online\"*, *\"Incoming ride requests\"*, *\"Police live stats\"*, *\"Pending drivers\"*, *\"Export PDF\"*"
             ),
-            "links": role_tips.get(role, role_tips["guest"]),
-            "quick_actions": default_quick,
+            "links": _role_links(role),
+            "quick_actions": quick_actions,
             "engine_note": "Deterministic assistant backed by live database services. Simulated payment gateway for demo.",
         }
 
@@ -669,10 +1491,10 @@ def handle_bot_message(
     return {
         "intent": "fallback",
         "reply": (
-            "I can help you book a prepaid auto, pay online (simulated demo), generate your ticket & QR pass, "
-            "verify any driver/auto (`KA-14-...`), find stands, check fares, or report a grievance.\n"
-            "Try clicking a quick action below or typing something like: **\"Book from City Bus Stand to Kuvempu University\"**."
+            "I can help you book prepaid autos, check the official fare chart, cancel/rate trips, "
+            "verify any driver/auto (`KA-14-...`), file/track grievances, and run role-authorized Driver or Traffic Police actions.\n"
+            "Try a quick action below or type something like: **\"Show current fare chart\"** or **\"Book from City Bus Stand to Kuvempu University\"**."
         ),
-        "links": role_tips.get(role, role_tips["guest"]),
-        "quick_actions": default_quick,
+        "links": _role_links(role),
+        "quick_actions": quick_actions,
     }

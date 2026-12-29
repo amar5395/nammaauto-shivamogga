@@ -481,3 +481,151 @@ def test_nammabot_booking_payment_and_ticket(client):
         },
     )
     assert unauth.status_code in (401, 403)
+
+
+def test_nammabot_all_role_actions(client: TestClient):
+    # 1. Fare chart summary (public)
+    fc = client.post("/api/bot/message", json={"message": "Show current fare chart"})
+    assert fc.status_code == 200
+    assert fc.json()["intent"] == "fare_chart"
+    assert fc.json()["fare_rule_card"]["minimum_fare"] > 0
+    assert fc.json()["fare_rule_card"]["per_km_rate"] > 0
+
+    # 2. Grievance draft with extracted charged amount
+    gr = client.post(
+        "/api/bot/message",
+        json={"message": "Driver KA-14-D-9045 overcharged me ₹600 and refused meter"},
+    )
+    assert gr.status_code == 200
+    gdata = gr.json()
+    assert gdata["intent"] == "grievance_report"
+    assert gdata["grievance_draft"]["charged_amount"] == 600.0
+    assert gdata["grievance_draft"]["vehicle_reg_number"] == "KA-14-D-9045"
+    assert gdata["grievance_draft"]["category"] == "overcharging"
+
+    # 3. Quick navigate (public allowed vs restricted denied)
+    nav_ok = client.post("/api/bot/message", json={"message": "Open fare calculator"})
+    assert nav_ok.status_code == 200
+    assert nav_ok.json()["intent"] == "navigate"
+    assert nav_ok.json()["navigate_to"] == "/fare-calculator"
+
+    nav_deny = client.post("/api/bot/message", json={"message": "Open police dashboard"})
+    assert nav_deny.status_code == 200
+    assert nav_deny.json()["intent"] == "access_denied"
+
+    # 4. Passenger intents: trip_cancel, trip_feedback, my_grievances, notifications, RBAC denial on police_summary
+    client.cookies.clear()
+    pax = _login(client, "passenger@shivamogga.demo")
+    ph = _auth_header(pax["access_token"])
+
+    # Create a fresh requested trip to guarantee an unstarted trip exists for cancel card
+    bk = client.post(
+        "/api/bookings",
+        headers=ph,
+        json={
+            "pickup_name": "City Bus Stand (KSRTC)",
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_name": "Gopi Circle",
+            "drop_lat": 13.9293,
+            "drop_lng": 75.5679,
+            "stand_id": 1,
+        },
+    )
+    assert bk.status_code == 200
+    new_trip_ref = bk.json()["trip_ref"]
+
+    c_bot = client.post("/api/bot/message", headers=ph, json={"message": f"Cancel trip {new_trip_ref}"})
+    assert c_bot.status_code == 200
+    assert c_bot.json()["intent"] == "trip_cancel"
+    assert c_bot.json()["trip_action_card"]["action"] == "cancel"
+    assert c_bot.json()["trip_action_card"]["trip_ref"] == new_trip_ref
+
+    f_bot = client.post("/api/bot/message", headers=ph, json={"message": "Rate my trip 5 stars great driver"})
+    assert f_bot.status_code == 200
+    assert f_bot.json()["intent"] == "trip_feedback"
+    assert f_bot.json()["feedback_draft"]["rating"] == 5
+    assert "great driver" in f_bot.json()["feedback_draft"]["comment"].lower()
+
+    n_bot = client.post("/api/bot/message", headers=ph, json={"message": "Show my notifications"})
+    assert n_bot.status_code == 200
+    assert n_bot.json()["intent"] == "notifications"
+    assert "unread_count" in n_bot.json()["notifications_card"]
+
+    # RBAC: passenger denied on police summary
+    p_deny = client.post("/api/bot/message", headers=ph, json={"message": "Police live stats"})
+    assert p_deny.status_code == 200
+    assert p_deny.json()["intent"] == "access_denied"
+    assert "police_kpi_card" not in p_deny.json()
+
+    # 5. Driver intents: online toggle, ride requests, earnings/permit/QR, issue, renew
+    client.cookies.clear()
+    drv = _login(client, "driver1@shivamogga.demo")
+    dh = _auth_header(drv["access_token"])
+
+    d_off = client.post("/api/bot/message", headers=dh, json={"message": "Go offline"})
+    assert d_off.status_code == 200
+    assert d_off.json()["intent"] == "driver_status"
+    assert d_off.json()["driver_toggle_card"]["desired_online"] is False
+
+    d_req = client.post("/api/bot/message", headers=dh, json={"message": "Show incoming ride requests"})
+    assert d_req.status_code == 200
+    assert d_req.json()["intent"] == "driver_requests"
+    assert "trips" in d_req.json()["driver_trips_card"]
+
+    d_sum = client.post("/api/bot/message", headers=dh, json={"message": "Show my earnings and permit"})
+    assert d_sum.status_code == 200
+    assert d_sum.json()["intent"] == "driver_summary"
+    assert "total_earnings" in d_sum.json()["driver_summary_card"]
+    assert d_sum.json()["driver_summary_card"]["qr_image_url"].endswith(".png")
+
+    d_iss = client.post("/api/bot/message", headers=dh, json={"message": "Report issue meter cable loose at City Bus Stand"})
+    assert d_iss.status_code == 200
+    assert d_iss.json()["intent"] == "driver_issue"
+    assert d_iss.json()["driver_issue_draft"]["issue_type"] == "meter"
+
+    d_ren = client.post("/api/bot/message", headers=dh, json={"message": "Renew permit"})
+    assert d_ren.status_code == 200
+    assert d_ren.json()["intent"] == "driver_renew"
+    assert "notes" in d_ren.json()["driver_renew_draft"]
+
+    # 6. Police intents: summary, pending drivers, approve specific driver, alerts, grievances, exports, audit logs
+    client.cookies.clear()
+    pol = _login(client, "police@shivamogga.demo")
+    polh = _auth_header(pol["access_token"])
+
+    ps = client.post("/api/bot/message", headers=polh, json={"message": "Police live stats"})
+    assert ps.status_code == 200
+    assert ps.json()["intent"] == "police_summary"
+    assert ps.json()["police_kpi_card"]["total_drivers"] >= 5
+
+    pd = client.post("/api/bot/message", headers=polh, json={"message": "Approve driver SMG-DR-005"})
+    assert pd.status_code == 200
+    assert pd.json()["intent"] == "police_pending_drivers"
+    assert any(d["driver_code"] == "SMG-DR-005" for d in pd.json()["police_drivers_card"]["drivers"])
+
+    pa = client.post("/api/bot/message", headers=polh, json={"message": "Show expiring permits and repeat offenders"})
+    assert pa.status_code == 200
+    assert pa.json()["intent"] == "police_alerts"
+    assert len(pa.json()["police_alerts_card"]["repeat_offenders"]) >= 1
+
+    pg = client.post("/api/bot/message", headers=polh, json={"message": "Show open grievances"})
+    assert pg.status_code == 200
+    assert pg.json()["intent"] == "police_grievances"
+    assert len(pg.json()["police_grievances_card"]["items"]) >= 1
+
+    pe = client.post("/api/bot/message", headers=polh, json={"message": "Export PDF and CSV reports"})
+    assert pe.status_code == 200
+    assert pe.json()["intent"] == "police_exports"
+    assert len(pe.json()["exports_card"]["items"]) == 6
+
+    pal = client.post("/api/bot/message", headers=polh, json={"message": "Show audit logs"})
+    assert pal.status_code == 200
+    assert pal.json()["intent"] == "admin_audit"
+    assert len(pal.json()["audit_logs_card"]["items"]) >= 1
+
+    # Role-aware quick actions check
+    assert any("Police" in q["label"] for q in ps.json()["quick_actions"])
+    assert any("Earnings" in q["label"] for q in d_sum.json()["quick_actions"])
+    assert any("Fare Chart" in q["label"] for q in fc.json()["quick_actions"])
+    client.cookies.clear()
