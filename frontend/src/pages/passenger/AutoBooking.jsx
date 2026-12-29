@@ -4,7 +4,6 @@ import {
   Navigation,
   Sparkles,
   MapPin,
-  Clock,
   Briefcase,
   Moon,
   CheckCircle2,
@@ -19,6 +18,7 @@ import {
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import StandMap from '../../components/StandMap';
+import LocationAutocomplete from '../../components/LocationAutocomplete';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { api } from '../../lib/api';
@@ -41,9 +41,8 @@ export default function AutoBooking() {
   const [loadingInit, setLoadingInit] = useState(true);
 
   // Form state
-  const [pickupKey, setPickupKey] = useState('');
-  const [dropKey, setDropKey] = useState('');
-  const [waitMinutes, setWaitMinutes] = useState(0);
+  const [pickupOpt, setPickupOpt] = useState(null);
+  const [dropOpt, setDropOpt] = useState(null);
   const [luggageCount, setLuggageCount] = useState(0);
   const [isNight, setIsNight] = useState(false);
   const [notes, setNotes] = useState('');
@@ -103,16 +102,6 @@ export default function AutoBooking() {
     [locationOptions]
   );
 
-  const pickupOpt = useMemo(
-    () => locationOptions.find((o) => o.key === pickupKey) || null,
-    [locationOptions, pickupKey]
-  );
-
-  const dropOpt = useMemo(
-    () => locationOptions.find((o) => o.key === dropKey) || null,
-    [locationOptions, dropKey]
-  );
-
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -152,42 +141,42 @@ export default function AutoBooking() {
 
   // Apply URL query presets once options are ready
   useEffect(() => {
-    if (!locationOptions.length || pickupKey || dropKey) return;
+    if (!locationOptions.length || pickupOpt || dropOpt) return;
     const preset = searchParams.get('preset');
     const standId = searchParams.get('standId');
 
     if (preset === 'cbs-jnnce') {
       const cbs = findOptionByKeyword('city bus stand');
       const jnnce = findOptionByKeyword('jnnce');
-      if (cbs) setPickupKey(cbs.key);
-      if (jnnce) setDropKey(jnnce.key);
+      if (cbs) setPickupOpt(cbs);
+      if (jnnce) setDropOpt(jnnce);
       return;
     }
 
     if (preset === 'cbs-ku') {
       const cbs = findOptionByKeyword('city bus stand');
       const ku = findOptionByKeyword('kuvempu');
-      if (cbs) setPickupKey(cbs.key);
-      if (ku) setDropKey(ku.key);
+      if (cbs) setPickupOpt(cbs);
+      if (ku) setDropOpt(ku);
       return;
     }
 
     if (standId) {
       const matchStand = locationOptions.find((o) => String(o.standId) === String(standId));
-      if (matchStand) setPickupKey(matchStand.key);
+      if (matchStand) setPickupOpt(matchStand);
     }
 
     const qPickup = searchParams.get('pickup');
     const qDrop = searchParams.get('drop');
     if (qPickup) {
       const matchP = findOptionByKeyword(qPickup);
-      if (matchP) setPickupKey(matchP.key);
+      if (matchP) setPickupOpt(matchP);
     }
     if (qDrop) {
       const matchD = findOptionByKeyword(qDrop);
-      if (matchD) setDropKey(matchD.key);
+      if (matchD) setDropOpt(matchD);
     }
-  }, [locationOptions, pickupKey, dropKey, searchParams, findOptionByKeyword]);
+  }, [locationOptions, pickupOpt, dropOpt, searchParams, findOptionByKeyword]);
 
   const maxDistanceKm = Number(fareRule?.max_distance_km ?? 10);
   const fineAmount = Number(fareRule?.over_distance_fine_amount ?? 500);
@@ -195,22 +184,23 @@ export default function AutoBooking() {
   const applyCbsJnncePreset = () => {
     const cbs = findOptionByKeyword('city bus stand');
     const jnnce = findOptionByKeyword('jnnce');
-    if (cbs) setPickupKey(cbs.key);
-    if (jnnce) setDropKey(jnnce.key);
+    if (cbs) setPickupOpt(cbs);
+    if (jnnce) setDropOpt(jnnce);
     toast.success(`Preset applied: City Bus Stand → JNNCE College (5.2 km • Within ${maxDistanceKm} km)`);
   };
 
   const applyCbsRailwayPreset = () => {
     const cbs = findOptionByKeyword('city bus stand');
     const rly = findOptionByKeyword('railway station');
-    if (cbs) setPickupKey(cbs.key);
-    if (rly) setDropKey(rly.key);
+    if (cbs) setPickupOpt(cbs);
+    if (rly) setDropOpt(rly);
     toast.success(`Legal ≤${maxDistanceKm} km preset applied: City Bus Stand → Railway Station (1.2 km)`);
   };
 
   const swapPoints = () => {
-    setPickupKey(dropKey);
-    setDropKey(pickupKey);
+    const prevP = pickupOpt;
+    setPickupOpt(dropOpt);
+    setDropOpt(prevP);
   };
 
   // Auto-calculate standardized fare whenever inputs change
@@ -230,7 +220,7 @@ export default function AutoBooking() {
           drop_lng: dropOpt.lng,
           pickup_name: pickupOpt.name,
           drop_name: dropOpt.name,
-          wait_minutes: Number(waitMinutes) || 0,
+          wait_minutes: 0,
           luggage_count: Number(luggageCount) || 0,
           is_night: isNight,
         });
@@ -246,7 +236,7 @@ export default function AutoBooking() {
       active = false;
       clearTimeout(timer);
     };
-  }, [pickupOpt, dropOpt, waitMinutes, luggageCount, isNight]);
+  }, [pickupOpt, dropOpt, luggageCount, isNight]);
 
   // Listen to live WebSocket updates for the confirmed trip
   const refreshTrip = useCallback(async (tripId) => {
@@ -298,7 +288,7 @@ export default function AutoBooking() {
         drop_lat: dropOpt.lat,
         drop_lng: dropOpt.lng,
         stand_id: pickupOpt.standId || undefined,
-        wait_minutes: Number(waitMinutes) || 0,
+        wait_minutes: 0,
         luggage_count: Number(luggageCount) || 0,
         is_night: Boolean(isNight),
         notes: notes.trim() || undefined,
@@ -623,7 +613,7 @@ export default function AutoBooking() {
                 <button
                   type="button"
                   onClick={swapPoints}
-                  disabled={!pickupKey && !dropKey}
+                  disabled={!pickupOpt && !dropOpt}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
                 >
                   <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -631,47 +621,27 @@ export default function AutoBooking() {
                 </button>
               </div>
 
-              <div>
-                <label className="label-text flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                  Pickup Point
-                </label>
-                <select
-                  value={pickupKey}
-                  onChange={(e) => setPickupKey(e.target.value)}
-                  className="input-field"
-                  required
-                >
-                  <option value="">Choose pickup stand or landmark…</option>
-                  {locationOptions.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.name} {opt.area ? `(${opt.area})` : ''}{' '}
-                      {opt.type === 'stand' ? '• Stand' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <LocationAutocomplete
+                id="booking-pickup"
+                label="Pickup Point"
+                placeholder="Type source stand, area, or college in Shivamogga…"
+                options={locationOptions}
+                value={pickupOpt}
+                onChange={setPickupOpt}
+                pinColor="text-emerald-600"
+                required
+              />
 
-              <div>
-                <label className="label-text flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-red-600" />
-                  Drop Destination
-                </label>
-                <select
-                  value={dropKey}
-                  onChange={(e) => setDropKey(e.target.value)}
-                  className="input-field"
-                  required
-                >
-                  <option value="">Choose destination landmark…</option>
-                  {locationOptions.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.name} {opt.area ? `(${opt.area})` : ''}{' '}
-                      {opt.type === 'stand' ? '• Stand' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <LocationAutocomplete
+                id="booking-drop"
+                label="Drop Destination"
+                placeholder="Type destination area, street, or landmark…"
+                options={locationOptions}
+                value={dropOpt}
+                onChange={setDropOpt}
+                pinColor="text-red-600"
+                required
+              />
 
               {pickupOpt && dropOpt && pickupOpt.key === dropOpt.key && (
                 <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
@@ -680,35 +650,19 @@ export default function AutoBooking() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                <div>
-                  <label className="label-text flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    Wait Mins
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="180"
-                    value={waitMinutes}
-                    onChange={(e) => setWaitMinutes(e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text flex items-center gap-1">
-                    <Briefcase className="h-3 w-3" />
-                    Luggage Bags
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="10"
-                    value={luggageCount}
-                    onChange={(e) => setLuggageCount(e.target.value)}
-                    className="input-field"
-                  />
-                </div>
+              <div className="pt-2 border-t border-slate-100">
+                <label className="label-text flex items-center gap-1">
+                  <Briefcase className="h-3 w-3" />
+                  Luggage Bags
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={luggageCount}
+                  onChange={(e) => setLuggageCount(e.target.value)}
+                  className="input-field"
+                />
               </div>
 
               <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 cursor-pointer hover:bg-slate-100 transition">
@@ -807,12 +761,6 @@ export default function AutoBooking() {
                       </span>
                       <span className="font-semibold text-slate-900">
                         {formatINR(fareEstimate.distance_charge)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600">Waiting Charge ({waitMinutes} min)</span>
-                      <span className="font-semibold text-slate-900">
-                        {formatINR(fareEstimate.waiting_charge)}
                       </span>
                     </div>
                     <div className="flex justify-between">
