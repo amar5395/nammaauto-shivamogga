@@ -163,12 +163,12 @@ export default function LandingPage() {
           className="float-mid pointer-events-none absolute bottom-0 right-12 h-64 w-64 rounded-full bg-emerald-400/15 blur-3xl"
           aria-hidden="true"
         />
-        <div className="relative z-10 mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-20 lg:px-8 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-auto-400/40 bg-auto-500/15 px-3.5 py-1.5 text-xs font-semibold text-auto-200 backdrop-blur shadow-lg">
                 <Sparkles className="h-3.5 w-3.5 text-auto-400" />
-                Shivamogga Traffic Police • Hackathon Demo Portal (Sample KA-14 Data)
+                Shivamogga Smart Auto Network
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] drop-shadow-sm">
@@ -334,8 +334,63 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Floating 3D Trust Stats Strip overlapping bottom of hero */}
+      <section className="relative z-20 mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 -mt-8 sm:-mt-10">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            {
+              value: `${standsCount}`,
+              label: 'Authorized Stands',
+              sub: 'Live availability map',
+              icon: MapPin,
+              iconClass: 'bg-gradient-to-br from-navy-700 to-navy-900 text-auto-400',
+            },
+            {
+              value: `${fare?.max_distance_km ?? 10} km`,
+              label: 'Max Auto Limit',
+              sub: `${formatINR(fare?.over_distance_fine_amount ?? 500)} fine if exceeded`,
+              icon: ShieldCheck,
+              iconClass: 'bg-gradient-to-br from-amber-300 to-amber-500 text-navy-950',
+            },
+            {
+              value: formatINR(fare?.minimum_fare ?? 35),
+              label: 'Base Min Fare',
+              sub: `First ${fare?.base_distance_km ?? 1.5} km approved`,
+              icon: IndianRupee,
+              iconClass: 'bg-gradient-to-br from-emerald-500 to-emerald-700 text-white',
+            },
+            {
+              value: '0 PII',
+              label: 'Private QR Verify',
+              sub: 'Zero data stored in QR',
+              icon: QrCode,
+              iconClass: 'bg-gradient-to-br from-sky-500 to-blue-700 text-white',
+            },
+          ].map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <div
+                key={stat.label}
+                className="civic-card-3d flex items-center gap-3 p-3.5 sm:p-4"
+              >
+                <div className={`icon-cube-3d h-10 w-10 shrink-0 ${stat.iconClass}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-lg sm:text-xl font-black tracking-tight text-navy-900 leading-tight tabular-nums">
+                    {stat.value}
+                  </p>
+                  <p className="text-[11px] font-bold text-slate-700 truncate">{stat.label}</p>
+                  <p className="text-[10px] text-slate-500 truncate">{stat.sub}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* One-click Service Shortcuts */}
-      <section className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <section className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-auto-600">Citizen Services</p>
@@ -464,12 +519,12 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="mt-auto border-t border-slate-200 bg-white">
+      <footer className="mt-auto border-t border-slate-200/80 glass-surface">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <p className="font-medium text-slate-700">
+          <p className="font-semibold text-navy-900">
             NammaAuto Shivamogga — Integrated Prepaid Auto &amp; Passenger Safety Portal
           </p>
-          <p>Demo Prototype using fictional sample KA-14 data • Not linked to live Govt. Vahan/Sarathi APIs</p>
+          <p>Shivamogga Traffic Police • Sample KA-14 registry data for demonstration</p>
         </div>
       </footer>
     </div>

@@ -13,12 +13,15 @@ import {
   History,
   Info,
   ShieldCheck,
+  ArrowUpDown,
+  MousePointerClick,
+  MapPin,
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import StandMap from '../../components/StandMap';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { api } from '../../lib/api';
-import { formatDate, formatINR } from '../../lib/format';
+import { cn, formatDate, formatINR } from '../../lib/format';
 
 export default function FareCalculator() {
   const [landmarks, setLandmarks] = useState([]);
@@ -29,6 +32,9 @@ export default function FareCalculator() {
 
   const [pickupName, setPickupName] = useState('');
   const [dropName, setDropName] = useState('');
+  const [customPickup, setCustomPickup] = useState(null);
+  const [customDrop, setCustomDrop] = useState(null);
+  const [mapMode, setMapMode] = useState('view'); // 'view' | 'pickup' | 'drop'
   const [waitMinutes, setWaitMinutes] = useState(0);
   const [luggageCount, setLuggageCount] = useState(0);
   const [isNight, setIsNight] = useState(false);
@@ -61,12 +67,12 @@ export default function FareCalculator() {
   }, [landmarks, stands]);
 
   const pickup = useMemo(
-    () => options.find((o) => o.name === pickupName) || null,
-    [options, pickupName]
+    () => customPickup || options.find((o) => o.name === pickupName) || null,
+    [customPickup, options, pickupName]
   );
   const drop = useMemo(
-    () => options.find((o) => o.name === dropName) || null,
-    [options, dropName]
+    () => customDrop || options.find((o) => o.name === dropName) || null,
+    [customDrop, options, dropName]
   );
 
   useEffect(() => {
@@ -116,6 +122,9 @@ export default function FareCalculator() {
   const applyPreset = useCallback(() => {
     const cbs = options.find((o) => o.name.toLowerCase().includes('city bus stand'));
     const jnnce = options.find((o) => o.name.toLowerCase().includes('jnnce'));
+    setCustomPickup(null);
+    setCustomDrop(null);
+    setMapMode('view');
     if (cbs) setPickupName(cbs.name);
     if (jnnce) setDropName(jnnce.name);
   }, [options]);
@@ -123,9 +132,48 @@ export default function FareCalculator() {
   const applyRailwayPreset = useCallback(() => {
     const cbs = options.find((o) => o.name.toLowerCase().includes('city bus stand'));
     const rly = options.find((o) => o.name.toLowerCase().includes('railway station'));
+    setCustomPickup(null);
+    setCustomDrop(null);
+    setMapMode('view');
     if (cbs) setPickupName(cbs.name);
     if (rly) setDropName(rly.name);
   }, [options]);
+
+  const handleSwap = () => {
+    const nextPickup = pickup;
+    const nextDrop = drop;
+    if (customDrop) {
+      setCustomPickup({ ...customDrop, name: customDrop.name === 'Custom Drop' ? 'Custom Pickup' : customDrop.name });
+      setPickupName('');
+    } else {
+      setCustomPickup(null);
+      setPickupName(nextDrop?.name || '');
+    }
+    if (customPickup) {
+      setCustomDrop({ ...customPickup, name: customPickup.name === 'Custom Pickup' ? 'Custom Drop' : customPickup.name });
+      setDropName('');
+    } else {
+      setCustomDrop(null);
+      setDropName(nextPickup?.name || '');
+    }
+  };
+
+  const handleMapClick = useCallback(
+    ({ lat, lng }) => {
+      if (mapMode === 'pickup') {
+        const label = `Custom Pickup (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        setCustomPickup({ name: label, area: 'Map Pin', lat, lng });
+        setPickupName('');
+        setMapMode('view');
+      } else if (mapMode === 'drop') {
+        const label = `Custom Drop (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        setCustomDrop({ name: label, area: 'Map Pin', lat, lng });
+        setDropName('');
+        setMapMode('view');
+      }
+    },
+    [mapMode]
+  );
 
   // Default to City Bus Stand -> JNNCE Campus Stand (5.20 km) on first load
   useEffect(() => {
@@ -177,8 +225,8 @@ export default function FareCalculator() {
     <Layout title="Standardized Fare Calculator">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-wider text-auto-600">
               Public Tariff Transparency
             </p>
@@ -190,16 +238,16 @@ export default function FareCalculator() {
               boarding or settling your ride.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={applyPreset} className="btn-amber">
-              <Sparkles className="h-4 w-4" />
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
+            <button type="button" onClick={applyPreset} className="btn-amber whitespace-nowrap text-xs px-3.5 py-2">
+              <Sparkles className="h-3.5 w-3.5" />
               CBS → JNNCE (5.2 km)
             </button>
-            <button type="button" onClick={applyRailwayPreset} className="btn-emerald">
+            <button type="button" onClick={applyRailwayPreset} className="btn-emerald whitespace-nowrap text-xs px-3.5 py-2">
               CBS → Railway (1.2 km)
             </button>
-            <Link to="/grievances?category=overcharging" className="btn-danger">
-              <AlertTriangle className="h-4 w-4" />
+            <Link to="/grievances?category=overcharging" className="btn-danger whitespace-nowrap text-xs px-3.5 py-2">
+              <AlertTriangle className="h-3.5 w-3.5" />
               Report Overcharging
             </Link>
           </div>
@@ -215,13 +263,28 @@ export default function FareCalculator() {
               </h2>
 
               <div>
-                <label className="label-text">Pickup Location</label>
+                <label className="label-text flex items-center justify-between">
+                  <span>Pickup Location</span>
+                  {customPickup && (
+                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700 normal-case">
+                      Map Pin Set
+                    </span>
+                  )}
+                </label>
                 <select
-                  value={pickupName}
-                  onChange={(e) => setPickupName(e.target.value)}
+                  value={customPickup ? '__custom_pickup__' : pickupName}
+                  onChange={(e) => {
+                    if (e.target.value !== '__custom_pickup__') {
+                      setCustomPickup(null);
+                      setPickupName(e.target.value);
+                    }
+                  }}
                   className="input-field"
                 >
                   <option value="">Select pickup…</option>
+                  {customPickup && (
+                    <option value="__custom_pickup__">{customPickup.name}</option>
+                  )}
                   {options.map((o) => (
                     <option key={`p-${o.name}`} value={o.name}>
                       {o.name} {o.area ? `(${o.area})` : ''}
@@ -230,14 +293,43 @@ export default function FareCalculator() {
                 </select>
               </div>
 
+              {/* Swap Pickup ↔ Drop */}
+              <div className="flex items-center justify-center -my-1.5">
+                <button
+                  type="button"
+                  onClick={handleSwap}
+                  disabled={!pickup && !drop}
+                  title="Swap Pickup and Drop"
+                  className="btn-secondary rounded-full py-1.5 px-3.5 text-xs font-bold gap-1.5 disabled:opacity-40"
+                >
+                  <ArrowUpDown className="h-3.5 w-3.5 text-navy-900" />
+                  Swap Pickup ↔ Drop
+                </button>
+              </div>
+
               <div>
-                <label className="label-text">Drop Destination</label>
+                <label className="label-text flex items-center justify-between">
+                  <span>Drop Destination</span>
+                  {customDrop && (
+                    <span className="rounded-full bg-red-50 border border-red-200 px-2 py-0.5 text-[10px] font-bold text-red-700 normal-case">
+                      Map Pin Set
+                    </span>
+                  )}
+                </label>
                 <select
-                  value={dropName}
-                  onChange={(e) => setDropName(e.target.value)}
+                  value={customDrop ? '__custom_drop__' : dropName}
+                  onChange={(e) => {
+                    if (e.target.value !== '__custom_drop__') {
+                      setCustomDrop(null);
+                      setDropName(e.target.value);
+                    }
+                  }}
                   className="input-field"
                 >
                   <option value="">Select drop…</option>
+                  {customDrop && (
+                    <option value="__custom_drop__">{customDrop.name}</option>
+                  )}
                   {options.map((o) => (
                     <option key={`d-${o.name}`} value={o.name}>
                       {o.name} {o.area ? `(${o.area})` : ''}
@@ -387,8 +479,8 @@ export default function FareCalculator() {
 
                   <div className="flex flex-wrap gap-2 pt-3">
                     <Link
-                      to={`/book?pickup=${encodeURIComponent(pickupName)}&drop=${encodeURIComponent(
-                        dropName
+                      to={`/book?pickup=${encodeURIComponent(pickup?.name || pickupName)}&drop=${encodeURIComponent(
+                        drop?.name || dropName
                       )}`}
                       className="btn-primary flex-1"
                     >
@@ -410,15 +502,81 @@ export default function FareCalculator() {
             )}
           </div>
 
-          {/* Right Column: Active Rule + Map */}
+          {/* Right Column: Interactive Map + Active Rule */}
           <div className="lg:col-span-7 space-y-5">
-            <StandMap
-              stands={stands}
-              pickup={pickup}
-              drop={drop}
-              height="360px"
-              showRoute={true}
-            />
+            <div className="civic-card-3d p-3 space-y-2.5">
+              {/* Interactive Map Click Mode Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80">
+                  {[
+                    { id: 'view', label: 'View Route', icon: Navigation },
+                    { id: 'pickup', label: 'Pick Start on Map', icon: MapPin },
+                    { id: 'drop', label: 'Pick Drop on Map', icon: MousePointerClick },
+                  ].map((mode) => {
+                    const ModeIcon = mode.icon;
+                    const active = mapMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setMapMode(mode.id)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition whitespace-nowrap',
+                          active
+                            ? mode.id === 'pickup'
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : mode.id === 'drop'
+                                ? 'bg-red-600 text-white shadow-sm'
+                                : 'bg-navy-900 text-white shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                        )}
+                      >
+                        <ModeIcon className="h-3.5 w-3.5" />
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {mapMode !== 'view' && (
+                  <span className="text-[11px] font-bold text-navy-900 animate-pulse">
+                    Click anywhere on the map to place {mapMode === 'pickup' ? 'Pickup' : 'Drop'} pin
+                  </span>
+                )}
+              </div>
+
+              <div className={cn(mapMode !== 'view' && 'ring-2 ring-auto-500 rounded-2xl overflow-hidden')}>
+                <StandMap
+                  stands={stands}
+                  pickup={pickup}
+                  drop={drop}
+                  height="400px"
+                  showRoute={true}
+                  hideUnrelatedStands={true}
+                  onMapClick={mapMode !== 'view' ? handleMapClick : undefined}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Info className="h-3.5 w-3.5 text-navy-700 shrink-0" />
+                  Route est. • Click map to pick custom point • Swap anytime
+                </span>
+                {(customPickup || customDrop) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomPickup(null);
+                      setCustomDrop(null);
+                      setMapMode('view');
+                      applyPreset();
+                    }}
+                    className="font-bold text-navy-900 hover:underline"
+                  >
+                    Reset custom pins
+                  </button>
+                )}
+              </div>
+            </div>
 
             {currentRule && (
               <div className="civic-card-3d p-5">

@@ -500,6 +500,7 @@ export default function AutoBooking() {
               lng: confirmedTrip.drop_lng,
             }}
             height="320px"
+            hideUnrelatedStands={true}
           />
 
           <div className="flex flex-wrap gap-3 justify-between">
@@ -898,6 +899,7 @@ export default function AutoBooking() {
               }}
               height="560px"
               showRoute={true}
+              hideUnrelatedStands={Boolean(pickupOpt && dropOpt)}
             />
             <p className="text-[11px] text-slate-500 text-center">
               Click any auto stand marker on the map to set it as your pickup point.

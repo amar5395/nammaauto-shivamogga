@@ -2795,38 +2795,40 @@ export default function TurboBot() {
         </div>
       )}
 
-      {/* Floating Turbo Animated Auto-Rickshaw Launcher */}
+      {/* Floating Turbo Icon-Only 3D Launcher */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="group relative flex items-center gap-2 rounded-full pl-3 pr-4 py-2.5 text-white ring-2 ring-auto-400/80 hover:-translate-y-0.5 hover:scale-[1.03] active:translate-y-0.5 transition"
+        className="group relative flex h-[60px] w-[60px] sm:h-[64px] sm:w-[64px] items-center justify-center rounded-full text-white ring-2 ring-auto-400/90 hover:-translate-y-1 hover:scale-105 active:translate-y-0.5 transition-all duration-200"
         style={{
-          background: 'linear-gradient(180deg, #1b436e 0%, #0f2942 65%, #091a2b 100%)',
+          background:
+            'radial-gradient(circle at 30% 25%, #275b91 0%, #0f2942 58%, #071422 100%)',
           boxShadow:
-            'inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 0 #071422, 0 16px 32px -8px rgba(9,26,43,0.58)',
+            'inset 0 2px 2px rgba(255,255,255,0.34), inset 0 -3px 6px rgba(0,0,0,0.45), 0 5px 0 #071422, 0 18px 34px -8px rgba(9,26,43,0.62)',
         }}
-        aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo Auto-Rickshaw AI Copilot'}
+        aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo — Write or Speak'}
       >
-        <span className="relative flex h-9 w-12 items-center justify-center rounded-full bg-auto-500/20 border border-auto-400/50 px-0.5">
-          {open ? (
-            <X className="h-5 w-5 text-auto-400" />
-          ) : (
-            <TurboAutoIcon className="h-7 w-10" idle glow />
-          )}
-          {!open && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            </span>
-          )}
-        </span>
-        <div className="text-left leading-tight">
-          <p className="text-xs font-black tracking-wide flex items-center gap-1">
-            Turbo
-            <Sparkles className="h-3 w-3 text-auto-400" />
-          </p>
-          <p className="text-[10px] text-slate-300">{open ? 'Tap to hide' : 'Write or Speak • Auto AI'}</p>
-        </div>
+        {/* Subtle hover-only tooltip floating left */}
+        {!open && (
+          <span
+            className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-xl border border-white/15 bg-navy-900/95 px-3 py-1.5 text-[11px] font-bold text-white opacity-0 shadow-xl backdrop-blur transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100"
+          >
+            Turbo — Write or Speak
+          </span>
+        )}
+
+        {open ? (
+          <X className="h-6 w-6 text-auto-400" />
+        ) : (
+          <TurboAutoIcon className="h-8 w-11" idle glow />
+        )}
+
+        {!open && (
+          <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-navy-950 bg-emerald-400" />
+          </span>
+        )}
       </button>
     </div>
   );
