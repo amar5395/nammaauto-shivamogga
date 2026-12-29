@@ -206,8 +206,8 @@ export default function FareManagementPage() {
 
       {/* Active Rule Banner */}
       {current && (
-        <div className="rounded-2xl bg-navy-900 p-6 text-white shadow-elevated">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="civic-card-3d hero-mesh-3d relative overflow-hidden rounded-2xl p-6 text-white shadow-elevated">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5" /> Active Fare Rule • v{current.version}
@@ -227,7 +227,7 @@ export default function FareManagementPage() {
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="relative z-10 mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {[
               { label: 'Extra Per km', val: `${formatINR(current.per_km_rate, 2)}/km` },
               { label: 'Night Surcharge', val: `+${current.night_surcharge_pct}%` },
@@ -236,7 +236,7 @@ export default function FareManagementPage() {
               { label: 'Luggage Fee', val: `${formatINR(current.luggage_fee)}/pc` },
               { label: 'Prepaid Fee', val: formatINR(current.prepaid_fee) },
             ].map((item) => (
-              <div key={item.label} className="rounded-xl bg-white/10 px-3 py-2.5">
+              <div key={item.label} className="rounded-xl bg-white/10 border border-white/10 backdrop-blur-sm px-3 py-2.5">
                 <div className="text-[10px] uppercase tracking-wider text-slate-300">{item.label}</div>
                 <div className="mt-0.5 text-sm font-bold text-white">{item.val}</div>
               </div>
@@ -419,9 +419,11 @@ export default function FareManagementPage() {
         </form>
 
         {/* Live Impact Preview */}
-        <div className="civic-card p-5 space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <Calculator className="h-5 w-5 text-auto-600" />
+        <div className="civic-card-3d p-5 space-y-4">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <div className="icon-cube-3d flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 border border-amber-200 text-auto-600">
+              <Calculator className="h-4.5 w-4.5" />
+            </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">Live Impact Preview</h2>
               <p className="text-[11px] text-slate-500">City Bus Stand → JNNCE College (Navule)</p>

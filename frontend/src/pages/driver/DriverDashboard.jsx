@@ -24,6 +24,7 @@ import StatCard from '../../components/StatCard';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import Tilt3DCard from '../../components/Tilt3DCard';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useLiveEvents } from '../../lib/ws';
@@ -310,15 +311,21 @@ export default function DriverDashboard() {
         {/* Status Banner + Online/Offline Toggle */}
         <section
           className={cn(
-            'rounded-3xl p-6 text-white shadow-elevated transition',
+            'relative overflow-hidden rounded-3xl p-6 text-white shadow-elevated transition',
             regStatus === 'suspended' || regStatus === 'expired'
               ? 'bg-gradient-to-br from-red-900 via-red-800 to-navy-950'
               : regStatus === 'pending'
                 ? 'bg-gradient-to-br from-amber-900 via-amber-800 to-navy-950'
-                : 'bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800'
+                : 'hero-mesh-3d'
           )}
         >
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div
+            className={cn(
+              'float-slow pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full blur-2xl',
+              isOnline ? 'bg-emerald-400/25' : 'bg-auto-500/20'
+            )}
+          />
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={regStatus} className="bg-white/95" />
@@ -342,13 +349,13 @@ export default function DriverDashboard() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Tilt3DCard maxTilt={3.5} className="rounded-2xl bg-white/10 border border-white/15 p-2 backdrop-blur-sm flex flex-wrap items-center gap-3 shrink-0">
               <button
                 type="button"
                 onClick={handleToggleOnline}
                 disabled={toggling || regStatus !== 'active'}
                 className={cn(
-                  'inline-flex items-center gap-2.5 rounded-2xl px-5 py-3 text-sm font-extrabold shadow-lg transition disabled:opacity-50',
+                  'inline-flex items-center gap-2.5 rounded-xl px-5 py-3 text-sm font-extrabold shadow-lg transition disabled:opacity-50',
                   isOnline
                     ? 'bg-emerald-500 text-white hover:bg-emerald-600'
                     : 'bg-white text-navy-900 hover:bg-slate-100'
@@ -360,12 +367,12 @@ export default function DriverDashboard() {
 
               <Link
                 to="/driver/qr"
-                className="inline-flex items-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-bold text-white hover:bg-white/20 transition"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-bold text-white hover:bg-white/20 transition"
               >
                 <QrCode className="h-4 w-4" />
                 My QR ID
               </Link>
-            </div>
+            </Tilt3DCard>
           </div>
         </section>
 
@@ -550,9 +557,12 @@ export default function DriverDashboard() {
               </div>
             ) : (
               activeTrips.map((trip) => (
-                <div key={trip.id} className="civic-card p-5 border-2 border-sky-400 space-y-3">
+                <Tilt3DCard key={trip.id} maxTilt={3.5} className="civic-card-3d p-5 border-2 border-sky-400 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="icon-cube-3d inline-flex h-8 w-8 items-center justify-center rounded-xl bg-sky-600 text-white">
+                        <Car className="h-4 w-4" />
+                      </span>
                       <span className="font-mono text-xs font-extrabold text-navy-900">
                         {trip.trip_ref}
                       </span>
@@ -603,19 +613,21 @@ export default function DriverDashboard() {
                       Complete Trip &amp; Lock Receipt
                     </button>
                   )}
-                </div>
+                </Tilt3DCard>
               ))
             )}
 
             {/* Quick Driver Utilities */}
-            <div className="civic-card p-5 space-y-2.5">
+            <div className="civic-card-3d p-5 space-y-2.5">
               <h3 className="text-sm font-extrabold text-slate-900">Driver Utilities</h3>
               <button
                 type="button"
                 onClick={() => setIssueOpen(true)}
                 className="btn-secondary w-full justify-start"
               >
-                <Wrench className="h-4 w-4 text-amber-600" />
+                <span className="icon-cube-3d inline-flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500 text-navy-950">
+                  <Wrench className="h-3.5 w-3.5" />
+                </span>
                 Report Operational Issue to Police
               </button>
               <button
@@ -623,11 +635,15 @@ export default function DriverDashboard() {
                 onClick={() => setRenewOpen(true)}
                 className="btn-secondary w-full justify-start"
               >
-                <FileBadge2 className="h-4 w-4 text-navy-900" />
+                <span className="icon-cube-3d inline-flex h-7 w-7 items-center justify-center rounded-lg bg-navy-900 text-white">
+                  <FileBadge2 className="h-3.5 w-3.5" />
+                </span>
                 Request Permit / Licence Renewal
               </button>
               <Link to="/driver/trips" className="btn-secondary w-full justify-start">
-                <IndianRupee className="h-4 w-4 text-emerald-600" />
+                <span className="icon-cube-3d inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
+                  <IndianRupee className="h-3.5 w-3.5" />
+                </span>
                 View All Trips &amp; Earnings
               </Link>
             </div>

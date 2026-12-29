@@ -361,7 +361,7 @@ export default function AutoBooking() {
           )}
 
           {/* Success Header */}
-          <div className="civic-card overflow-hidden border-2 border-emerald-500">
+          <div className="civic-card-3d overflow-hidden border-2 border-emerald-500">
             <div className="bg-emerald-600 px-6 py-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20">
@@ -570,7 +570,7 @@ export default function AutoBooking() {
         </div>
 
         {/* 10 km Max Limit & ₹500 Fine Info Bar */}
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+        <div className="civic-card-3d border border-amber-300 bg-amber-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
           <div className="flex items-center gap-2 font-semibold">
             <AlertCircle className="h-4 w-4 text-amber-700 shrink-0" />
             <span>
@@ -616,7 +616,7 @@ export default function AutoBooking() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Booking Form */}
           <form onSubmit={handleConfirmBooking} className="lg:col-span-5 space-y-4">
-            <div className="civic-card p-5 space-y-4">
+            <div className="civic-card-3d p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-extrabold text-slate-900">1. Pickup &amp; Drop</h2>
                 <button
@@ -739,7 +739,7 @@ export default function AutoBooking() {
             </div>
 
             {/* Transparent Fare Breakdown */}
-            <div className="civic-card p-5 space-y-3">
+            <div className="civic-card-3d p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-extrabold text-slate-900">
                   2. Official Fare Breakdown

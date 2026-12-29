@@ -151,8 +151,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen flex flex-col">
+      <header className="glass-surface sticky top-0 z-20 border-b border-white/70">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link to="/">
             <BrandLogo />
@@ -168,7 +168,7 @@ export default function LoginPage() {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Login Form */}
           <div className="lg:col-span-5">
-            <div className="civic-card p-6 sm:p-8">
+            <div className="civic-card-3d p-6 sm:p-8">
               <div className="mb-6">
                 <p className="text-xs font-bold uppercase tracking-wider text-auto-600">Secure Portal Access</p>
                 <h1 className="mt-1 text-2xl font-extrabold text-navy-900">Sign In to NammaAuto</h1>
@@ -247,7 +247,7 @@ export default function LoginPage() {
 
           {/* Demo Quick Fill Panel */}
           <div className="lg:col-span-7">
-            <div className="civic-card p-6 sm:p-8">
+            <div className="civic-card-3d p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
                 <div>
                   <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
@@ -274,7 +274,7 @@ export default function LoginPage() {
                   return (
                     <div
                       key={acct.email}
-                      className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-navy-300 hover:bg-white"
+                      className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-gradient-to-b from-white to-slate-50/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_0_rgba(15,41,66,0.04),0_8px_18px_-10px_rgba(15,41,66,0.16)] transition hover:-translate-y-1 hover:border-navy-300 hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_4px_0_rgba(15,41,66,0.06),0_16px_28px_-12px_rgba(15,41,66,0.22)]"
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2">

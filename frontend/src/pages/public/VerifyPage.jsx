@@ -25,6 +25,7 @@ import StatusBadge from '../../components/StatusBadge';
 import Modal from '../../components/Modal';
 import QrScannerModal, { extractQrToken } from '../../components/QrScannerModal';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import Tilt3DCard from '../../components/Tilt3DCard';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { api } from '../../lib/api';
@@ -315,7 +316,7 @@ export default function VerifyPage() {
 
         {/* Verification Result */}
         {!loading && result && (
-          <div className={`civic-card overflow-hidden border-2 ${badgeMeta.border}`}>
+          <Tilt3DCard maxTilt={3} className={`civic-card-3d hologram-strip overflow-hidden border-2 ${badgeMeta.border}`}>
             {/* Status Banner */}
             <div className={`px-5 py-4 sm:px-6 ${badgeMeta.wrap}`}>
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -366,7 +367,7 @@ export default function VerifyPage() {
                     </div>
 
                     {result.vehicle_reg_number && (
-                      <div className="inline-flex items-center gap-2 rounded-xl border-2 border-slate-900 bg-auto-300 px-3.5 py-1.5 font-mono text-base font-black tracking-wider text-slate-900">
+                      <div className="plate-3d inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 font-mono text-base font-black tracking-wider text-slate-900">
                         {result.vehicle_reg_number}
                       </div>
                     )}
@@ -598,7 +599,7 @@ export default function VerifyPage() {
                 </div>
               </div>
             )}
-          </div>
+          </Tilt3DCard>
         )}
 
         {!loading && !result && (

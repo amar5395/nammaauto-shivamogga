@@ -170,9 +170,12 @@ export default function ReportsAnalyticsPage() {
       </div>
 
       {/* Export Toolbar */}
-      <div className="civic-card p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="civic-card-3d p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600">
-          <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Export Raw Data (CSV)
+          <div className="icon-cube-3d flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700">
+            <FileSpreadsheet className="h-4 w-4" />
+          </div>
+          Export Raw Data (CSV)
         </div>
         <div className="flex flex-wrap gap-2">
           {CSV_TYPES.map((csv) => (
@@ -181,7 +184,7 @@ export default function ReportsAnalyticsPage() {
               type="button"
               disabled={exporting === csv.id}
               onClick={() => handleDownloadCsv(csv.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-navy-400"
+              className="btn-secondary py-1.5 px-3 text-xs"
             >
               <Download className="h-3.5 w-3.5 text-navy-800" />
               {exporting === csv.id ? 'Exporting…' : csv.label}
@@ -223,7 +226,7 @@ export default function ReportsAnalyticsPage() {
       </div>
 
       {/* Over-Distance (>10 km) Compliance Card */}
-      <div className="civic-card border-red-200/80 bg-gradient-to-r from-red-50/90 via-white to-amber-50/50 p-5">
+      <div className="civic-card-3d border-red-200/80 bg-gradient-to-r from-red-50/90 via-white to-amber-50/50 p-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -261,7 +264,7 @@ export default function ReportsAnalyticsPage() {
 
       {/* Charts */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div className="civic-card p-5">
+        <div className="civic-card-3d p-5">
           <h2 className="text-base font-bold text-slate-900">Daily Trips &amp; Revenue Trend</h2>
           <p className="text-xs text-slate-500 mb-4">Prepaid trip demand and standardized fare collection</p>
           {dailyTrend.length === 0 ? (
@@ -293,7 +296,7 @@ export default function ReportsAnalyticsPage() {
           )}
         </div>
 
-        <div className="civic-card p-5">
+        <div className="civic-card-3d p-5">
           <h2 className="text-base font-bold text-slate-900">Stand Demand Hotspots</h2>
           <p className="text-xs text-slate-500 mb-4">Trip volume across Shivamogga authorized stands</p>
           {standHotspots.length === 0 ? (
@@ -315,7 +318,7 @@ export default function ReportsAnalyticsPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="civic-card p-5">
+        <div className="civic-card-3d p-5">
           <h2 className="text-base font-bold text-slate-900">Complaint Category Breakdown</h2>
           <p className="text-xs text-slate-500 mb-4">Distribution by citizen safety category</p>
           {categories.length === 0 ? (
@@ -337,7 +340,7 @@ export default function ReportsAnalyticsPage() {
           )}
         </div>
 
-        <div className="civic-card overflow-hidden xl:col-span-2">
+        <div className="civic-card-3d overflow-hidden xl:col-span-2">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-base font-bold text-slate-900">Driver Rating vs. Complaint Performance</h2>
             <p className="text-xs text-slate-500">Identify top-performing drivers and repeat-complaint risks</p>

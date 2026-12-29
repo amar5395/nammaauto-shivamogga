@@ -173,7 +173,7 @@ export default function AdminPage() {
       </div>
 
       {/* Tabs */}
-      <div className="civic-card p-1.5 inline-flex flex-wrap gap-1">
+      <div className="civic-card-3d p-1.5 inline-flex flex-wrap gap-1.5">
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -184,7 +184,7 @@ export default function AdminPage() {
               onClick={() => setActiveTab(t.id)}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
                 active
-                  ? 'bg-navy-900 text-white shadow-sm'
+                  ? 'bg-gradient-to-b from-navy-800 to-navy-900 text-white shadow-[0_3px_0_0_#071828,0_6px_14px_rgba(15,41,66,0.28)] -translate-y-px'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
@@ -407,10 +407,10 @@ export default function AdminPage() {
                   return (
                     <div
                       key={s.key}
-                      className={`rounded-xl border p-4 space-y-2 ${
+                      className={`civic-card-3d rounded-xl border p-4 space-y-2 ${
                         isLimitSetting
-                          ? 'border-red-200 bg-red-50/40'
-                          : 'border-slate-200 bg-slate-50/70'
+                          ? 'border-red-200 bg-gradient-to-b from-red-50/70 to-white'
+                          : 'border-slate-200 bg-gradient-to-b from-white to-slate-50/80'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">

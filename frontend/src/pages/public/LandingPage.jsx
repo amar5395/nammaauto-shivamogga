@@ -19,6 +19,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { BrandLogo } from '../../components/Layout';
+import Tilt3DCard from '../../components/Tilt3DCard';
+import Auto3DStage from '../../components/Auto3DStage';
 import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/api';
 import { formatINR, getRoleHome, CITY_BUS_STAND, JNNCE_COLLEGE } from '../../lib/format';
@@ -114,9 +116,9 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen text-slate-900 flex flex-col">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="glass-surface sticky top-0 z-30 border-b border-white/70">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link to="/" className="shrink-0">
             <BrandLogo />
@@ -151,23 +153,25 @@ export default function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-navy-900 text-white">
+      <section className="hero-mesh-3d text-white">
+        {/* Ambient drifting 3D orbs */}
         <div
-          className="pointer-events-none absolute inset-0 opacity-15"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 20% 25%, #f59e0b 0%, transparent 45%), radial-gradient(circle at 85% 75%, #059669 0%, transparent 40%)',
-          }}
+          className="float-slow pointer-events-none absolute -top-16 left-10 h-56 w-56 rounded-full bg-auto-500/20 blur-3xl"
+          aria-hidden="true"
         />
-        <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+        <div
+          className="float-mid pointer-events-none absolute bottom-0 right-12 h-64 w-64 rounded-full bg-emerald-400/15 blur-3xl"
+          aria-hidden="true"
+        />
+        <div className="relative z-10 mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-auto-400/40 bg-auto-500/15 px-3.5 py-1.5 text-xs font-semibold text-auto-200">
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-auto-400/40 bg-auto-500/15 px-3.5 py-1.5 text-xs font-semibold text-auto-200 backdrop-blur shadow-lg">
                 <Sparkles className="h-3.5 w-3.5 text-auto-400" />
                 Shivamogga Traffic Police • Hackathon Demo Portal (Sample KA-14 Data)
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12]">
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] drop-shadow-sm">
                 Safe, Verified &amp; Fair <span className="text-auto-400">Prepaid Autos</span> Across Shivamogga
               </h1>
 
@@ -182,7 +186,7 @@ export default function LandingPage() {
                 </Link>
                 <Link
                   to="/verify"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm sm:text-base font-semibold text-white backdrop-blur transition hover:bg-white/20"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm sm:text-base font-semibold text-white backdrop-blur shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_3px_0_rgba(0,0,0,0.2)] transition hover:bg-white/20 hover:-translate-y-0.5 active:translate-y-0.5"
                 >
                   <QrCode className="h-4 w-4 text-auto-300" />
                   Verify Auto by QR
@@ -207,11 +211,19 @@ export default function LandingPage() {
                   Max {fare?.max_distance_km ?? 10} km Limit
                 </span>
               </div>
+
+              {/* 3D Perspective Floating Auto-Rickshaw Stage */}
+              <div className="pt-2 max-w-md">
+                <Auto3DStage />
+              </div>
             </div>
 
-            {/* Live Fare Snapshot Card */}
+            {/* Live Fare Snapshot Card (3D Tilt) */}
             <div className="lg:col-span-5">
-              <div className="rounded-3xl border border-white/15 bg-white text-slate-900 p-6 shadow-2xl">
+              <Tilt3DCard
+                maxTilt={4.5}
+                className="rounded-3xl border border-white/25 bg-gradient-to-br from-white via-[#fbfdff] to-[#f1f5fb] text-slate-900 p-6 shadow-[0_28px_60px_-14px_rgba(0,0,0,0.48),inset_0_1.5px_0_rgba(255,255,255,1)]"
+              >
                 <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-navy-700">
@@ -316,7 +328,7 @@ export default function LandingPage() {
                     </Link>
                   </div>
                 </div>
-              </div>
+              </Tilt3DCard>
             </div>
           </div>
         </div>
@@ -341,18 +353,20 @@ export default function LandingPage() {
           {shortcuts.map((item) => {
             const Icon = item.icon;
             return (
-              <Link
+              <Tilt3DCard
                 key={item.title}
+                as={Link}
                 to={item.to}
-                className="group civic-card flex flex-col justify-between p-5 transition hover:-translate-y-0.5 hover:border-navy-300 hover:shadow-elevated"
+                maxTilt={5}
+                className="group civic-card-3d flex flex-col justify-between p-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-sm ${item.accent}`}>
+                    <div className={`icon-cube-3d h-11 w-11 ${item.accent}`}>
                       <Icon className="h-5 w-5" />
                     </div>
                     {item.badge && (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+                      <span className="rounded-full bg-amber-100 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 shadow-sm">
                         {item.badge}
                       </span>
                     )}
@@ -366,7 +380,7 @@ export default function LandingPage() {
                   Open Service
                   <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" />
                 </div>
-              </Link>
+              </Tilt3DCard>
             );
           })}
         </div>
@@ -405,11 +419,11 @@ export default function LandingPage() {
             ].map((s) => {
               const Icon = s.icon;
               return (
-                <div key={s.step} className="relative rounded-2xl border border-slate-200 bg-slate-50/70 p-6">
+                <div key={s.step} className="civic-card-3d group relative p-6">
                   <span className="text-4xl font-black text-navy-100 absolute right-5 top-4 select-none">
                     {s.step}
                   </span>
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-auto-400">
+                  <div className="icon-cube-3d h-11 w-11 bg-gradient-to-br from-navy-700 to-navy-900 text-auto-400">
                     <Icon className="h-5 w-5" />
                   </div>
                   <h3 className="mt-4 text-lg font-bold text-slate-900">{s.title}</h3>
@@ -423,8 +437,8 @@ export default function LandingPage() {
 
       {/* CTA Strip */}
       <section className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-3xl bg-navy-900 px-6 py-8 sm:px-10 sm:py-10 text-white flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
+        <div className="hero-mesh-3d rounded-3xl px-6 py-8 sm:px-10 sm:py-10 text-white flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+          <div className="relative z-10 space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-auto-300 uppercase tracking-wider">
               <Clock className="h-3.5 w-3.5" />
               Try Demo Accounts Instantly
@@ -434,7 +448,7 @@ export default function LandingPage() {
               Use one-click demo logins to test real prepaid booking, live WebSocket dispatch, QR verification, inspections, and compliance PDF reports.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3 shrink-0">
+          <div className="relative z-10 flex flex-wrap gap-3 shrink-0">
             <Link to="/login" className="btn-amber px-5 py-3">
               Open Demo Login
               <ArrowRight className="h-4 w-4" />

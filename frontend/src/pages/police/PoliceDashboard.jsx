@@ -47,6 +47,7 @@ import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
 import Layout from '../../components/Layout';
+import Tilt3DCard from '../../components/Tilt3DCard';
 
 const PIE_COLORS = ['#0f2942', '#f59e0b', '#dc2626', '#059669', '#0284c7', '#7c3aed', '#64748b'];
 
@@ -196,19 +197,19 @@ export default function PoliceDashboard() {
     <Layout title="Traffic Police Command Center">
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 p-5 sm:p-6 text-white shadow-elevated">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="hero-mesh-3d relative overflow-hidden rounded-2xl p-5 sm:p-6 text-white shadow-elevated">
+        <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-auto-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-auto-300 backdrop-blur-sm border border-white/10">
                 <span className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`} />
                 {connected ? 'Live Monitoring Active' : 'Connecting Live Feed…'}
               </span>
-              <span className="rounded-full bg-auto-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-auto-200">
+              <span className="rounded-full bg-auto-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-auto-200 border border-auto-400/20">
                 Shivamogga Traffic Police • PS 6 Demo
               </span>
             </div>
-            <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight">
+            <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight drop-shadow-sm">
               Traffic Police Command Center
             </h1>
             <p className="mt-1 text-sm text-slate-300">
@@ -220,7 +221,7 @@ export default function PoliceDashboard() {
               type="button"
               onClick={() => fetchDashboard(true)}
               disabled={refreshing}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               Refresh
@@ -292,10 +293,10 @@ export default function PoliceDashboard() {
       </div>
 
       {/* 10 km Distance Limit & Over-Distance Enforcement Banner */}
-      <div className="rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 via-amber-50/70 to-white p-4 sm:p-5 shadow-card">
+      <Tilt3DCard maxTilt={3} className="civic-card-3d rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 via-amber-50/70 to-white p-4 sm:p-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-100 text-red-700">
+            <div className="icon-cube-3d flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-100 text-red-700">
               <FileWarning className="h-5 w-5" />
             </div>
             <div>
@@ -303,7 +304,7 @@ export default function PoliceDashboard() {
                 <h2 className="text-sm font-extrabold text-red-950">
                   Over-Distance Enforcement (&gt;{maxDistanceKm} km Auto Limit)
                 </h2>
-                <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
                   {formatINR(overDistanceFineAmount)} Fine Rule
                 </span>
               </div>
@@ -314,15 +315,15 @@ export default function PoliceDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="rounded-xl border border-red-200/80 bg-white px-3.5 py-2 text-center">
+            <div className="rounded-xl border border-red-200/80 bg-white/90 px-3.5 py-2 text-center shadow-sm">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Violations</div>
               <div className="text-lg font-extrabold text-red-700 tabular-nums">{overDistanceViolationsCount}</div>
             </div>
-            <div className="rounded-xl border border-amber-200/80 bg-white px-3.5 py-2 text-center">
+            <div className="rounded-xl border border-amber-200/80 bg-white/90 px-3.5 py-2 text-center shadow-sm">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">&gt;{maxDistanceKm} km Trips</div>
               <div className="text-lg font-extrabold text-amber-800 tabular-nums">{overLimitTripsCount}</div>
             </div>
-            <div className="rounded-xl border border-red-200/80 bg-white px-3.5 py-2 text-center">
+            <div className="rounded-xl border border-red-200/80 bg-white/90 px-3.5 py-2 text-center shadow-sm">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Fines Logged</div>
               <div className="text-lg font-extrabold text-navy-900 tabular-nums">{formatINR(overDistanceFinesTotal)}</div>
             </div>
@@ -334,7 +335,7 @@ export default function PoliceDashboard() {
             </Link>
           </div>
         </div>
-      </div>
+      </Tilt3DCard>
 
       {/* Alerts Row: Expiring Permits + Repeat Offenders */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -342,7 +343,7 @@ export default function PoliceDashboard() {
         <div className="civic-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
+              <div className="icon-cube-3d flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
                 <Clock className="h-4.5 w-4.5" />
               </div>
               <div>
@@ -407,7 +408,7 @@ export default function PoliceDashboard() {
         <div className="civic-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-700 border border-red-200">
+              <div className="icon-cube-3d flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-700 border border-red-200">
                 <AlertTriangle className="h-4.5 w-4.5" />
               </div>
               <div>
@@ -460,7 +461,7 @@ export default function PoliceDashboard() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="civic-card p-5 xl:col-span-2">
+        <Tilt3DCard maxTilt={3} className="civic-card-3d p-5 xl:col-span-2">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">Stand-Wise Trips &amp; Revenue</h2>
@@ -491,9 +492,9 @@ export default function PoliceDashboard() {
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </Tilt3DCard>
 
-        <div className="civic-card p-5">
+        <Tilt3DCard maxTilt={3} className="civic-card-3d p-5">
           <div className="mb-4">
             <h2 className="text-base font-bold text-slate-900">Complaints by Category</h2>
             <p className="text-xs text-slate-500">AI-assisted + officer-verified classification</p>
@@ -524,7 +525,7 @@ export default function PoliceDashboard() {
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </Tilt3DCard>
       </div>
 
       {/* Bottom Row: Stand-Wise Operations Table + Live Activity Feed */}

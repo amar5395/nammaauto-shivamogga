@@ -44,12 +44,12 @@ export default function Modal({ open, onClose, title, subtitle, size = 'md', foo
       aria-label={title || 'Dialog'}
     >
       <div
-        className="absolute inset-0 bg-navy-950/60 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-navy-950/55 backdrop-blur-sm"
         onClick={onClose}
       />
       <div
         className={cn(
-          'relative z-10 flex w-full max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl',
+          'modal-pop-3d relative z-10 flex w-full max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_28px_65px_-16px_rgba(9,26,43,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]',
           SIZE_MAP[size] || SIZE_MAP.md
         )}
       >

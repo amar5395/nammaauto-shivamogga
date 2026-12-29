@@ -167,9 +167,9 @@ export default function AutoStandLocator() {
                         key={stand.id}
                         onClick={() => setSelectedStandId(stand.id)}
                         className={cn(
-                          'civic-card p-4 cursor-pointer transition',
+                          'civic-card-3d p-4 cursor-pointer transition hover:-translate-y-0.5',
                           isSelected
-                            ? 'border-2 border-auto-500 bg-amber-50/30 shadow-elevated'
+                            ? 'border-2 border-auto-500 bg-amber-50/40'
                             : 'hover:border-slate-300'
                         )}
                       >
@@ -249,13 +249,15 @@ export default function AutoStandLocator() {
 
             {/* Interactive Map */}
             <div className="lg:col-span-7 space-y-3 order-1 lg:order-2 lg:sticky lg:top-20">
-              <StandMap
-                stands={filteredStands}
-                selectedStandId={selectedStandId}
-                onSelectStand={(stand) => setSelectedStandId(stand.id)}
-                height="560px"
-                showRoute={false}
-              />
+              <div className="civic-card-3d p-1.5">
+                <StandMap
+                  stands={filteredStands}
+                  selectedStandId={selectedStandId}
+                  onSelectStand={(stand) => setSelectedStandId(stand.id)}
+                  height="560px"
+                  showRoute={false}
+                />
+              </div>
               <p className="text-[11px] text-slate-500 text-center">
                 Map markers display live count of online verified autos near each Shivamogga stand.
                 Click any marker to inspect details or start a booking.

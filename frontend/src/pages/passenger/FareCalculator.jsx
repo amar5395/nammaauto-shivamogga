@@ -293,13 +293,13 @@ export default function FareCalculator() {
             </div>
 
             {estimate && (
-              <div className="civic-card overflow-hidden border-2 border-navy-900">
-                <div className="bg-navy-900 px-5 py-4 text-white flex items-center justify-between">
+              <div className="civic-card-3d overflow-hidden border-2 border-navy-900">
+                <div className="hero-mesh-3d px-5 py-4 text-white flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-auto-300">
                       Official Estimated Fare
                     </p>
-                    <p className="text-3xl font-extrabold tabular-nums">
+                    <p className="mt-0.5 inline-block rounded-xl bg-white/10 px-3 py-1 border border-white/15 text-3xl font-extrabold tabular-nums shadow-inner backdrop-blur-sm">
                       {formatINR(estimate.total_fare)}
                     </p>
                   </div>
@@ -421,7 +421,7 @@ export default function FareCalculator() {
             />
 
             {currentRule && (
-              <div className="civic-card p-5">
+              <div className="civic-card-3d p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-5 w-5 text-emerald-600" />

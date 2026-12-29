@@ -42,12 +42,12 @@ export default function PrintableQrCard({
 
   return (
     <div className="printable-area">
-      <div className="mx-auto w-full max-w-md overflow-hidden rounded-2xl border-2 border-navy-900 bg-white shadow-elevated">
+      <div className="hologram-strip civic-card-3d mx-auto w-full max-w-md overflow-hidden rounded-2xl border-2 border-navy-900 bg-white">
         {/* Header Band */}
-        <div className="bg-navy-900 px-5 py-3.5 text-white">
-          <div className="flex items-center justify-between gap-3">
+        <div className="hero-mesh-3d px-5 py-3.5 text-white">
+          <div className="relative z-10 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-auto-500 text-navy-950">
+              <div className="icon-cube-3d h-9 w-9 bg-gradient-to-br from-amber-300 to-amber-500 text-navy-950">
                 {variant === 'vehicle' ? <Car className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
               </div>
               <div>
@@ -108,7 +108,7 @@ export default function PrintableQrCard({
               )}
 
               {vehicleRegNumber && (
-                <div className="inline-block rounded-lg border-2 border-slate-900 bg-auto-300 px-3 py-1 font-mono text-sm font-black tracking-wider text-slate-900">
+                <div className="plate-3d inline-block rounded-lg px-3 py-1 font-mono text-sm font-black tracking-wider text-slate-900">
                   {vehicleRegNumber}
                 </div>
               )}

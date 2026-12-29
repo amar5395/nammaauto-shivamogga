@@ -194,10 +194,10 @@ export default function Layout({ children, title }) {
             onClick={onClickItem}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
                 isActive
-                  ? 'bg-auto-500 text-navy-950 font-bold shadow-sm'
-                  : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-navy-950 font-bold shadow-[0_3px_0_#b45309,0_8px_18px_-4px_rgba(245,158,11,0.55),inset_0_1px_0_rgba(255,255,255,0.65)]'
+                  : 'text-slate-200 hover:bg-white/10 hover:text-white hover:translate-x-0.5'
               )
             }
           >
@@ -210,9 +210,16 @@ export default function Layout({ children, title }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-transparent">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-navy-900 text-white shadow-xl no-print">
+      <aside
+        className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 text-white no-print"
+        style={{
+          background:
+            'radial-gradient(circle at 12% 4%, rgba(245,158,11,0.12) 0%, transparent 32%), linear-gradient(180deg, #123354 0%, #0f2942 42%, #081827 100%)',
+          boxShadow: 'inset -1px 0 0 rgba(255,255,255,0.08), 8px 0 28px -12px rgba(9,26,43,0.45)',
+        }}
+      >
         <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
           <Link to="/" className="hover:opacity-90 transition">
             <BrandLogo light />
@@ -306,7 +313,7 @@ export default function Layout({ children, title }) {
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col lg:pl-64 min-w-0">
         {/* Topbar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 sm:px-6 backdrop-blur no-print">
+        <header className="glass-surface sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-white/70 px-4 sm:px-6 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -375,7 +382,7 @@ export default function Layout({ children, title }) {
                       className="fixed inset-0 z-40"
                       onClick={() => setNotifOpen(false)}
                     />
-                    <div className="absolute right-0 z-50 mt-2 w-80 max-w-[90vw] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                    <div className="modal-pop-3d absolute right-0 z-50 mt-2 w-80 max-w-[90vw] overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_48px_-12px_rgba(15,41,66,0.3)]">
                       <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2.5">
                         <span className="text-xs font-bold text-slate-800">Notifications</span>
                         {unreadCount > 0 && (
@@ -454,7 +461,7 @@ export default function Layout({ children, title }) {
         </main>
 
         {/* Subtle Footer */}
-        <footer className="border-t border-slate-200 bg-white px-4 py-3 text-center text-[11px] text-slate-500 no-print">
+        <footer className="glass-surface border-t border-slate-200/70 px-4 py-3 text-center text-[11px] text-slate-500 no-print">
           NammaAuto Shivamogga — Sample demo portal for Shivamogga Traffic Police (Hackathon Prototype • Fictional KA-14 sample data)
         </footer>
       </div>

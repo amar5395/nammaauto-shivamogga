@@ -23,6 +23,7 @@ import StatCard from '../../components/StatCard';
 import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import Modal from '../../components/Modal';
+import Tilt3DCard from '../../components/Tilt3DCard';
 import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/api';
 import { useLiveEvents } from '../../lib/ws';
@@ -193,8 +194,9 @@ export default function PassengerDashboard() {
     <Layout title="Passenger Dashboard">
       <div className="space-y-6">
         {/* Warm Welcome Banner */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 p-6 sm:p-8 text-white shadow-elevated">
-          <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full bg-auto-500/15 blur-2xl" />
+        <section className="hero-mesh-3d relative overflow-hidden rounded-3xl p-6 sm:p-8 text-white shadow-elevated">
+          <div className="float-slow pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-auto-500/20 blur-2xl" />
+          <div className="float-mid pointer-events-none absolute left-1/3 -bottom-16 h-40 w-40 rounded-full bg-sky-400/15 blur-2xl" />
           <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-auto-300 border border-white/10">
@@ -227,7 +229,7 @@ export default function PassengerDashboard() {
 
         {/* Active Trip Live Tracker Card */}
         {activeTrip && (
-          <section className="civic-card overflow-hidden border-2 border-auto-400">
+          <section className="civic-card-3d overflow-hidden border-2 border-auto-400">
             <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border-b border-amber-200 px-5 py-3">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -377,13 +379,15 @@ export default function PassengerDashboard() {
             {quickActions.map((action) => {
               const Icon = action.icon;
               return (
-                <Link
+                <Tilt3DCard
                   key={action.title}
+                  as={Link}
                   to={action.to}
-                  className="civic-card group flex items-start gap-4 p-4 sm:p-5 transition hover:border-navy-300 hover:shadow-elevated"
+                  maxTilt={4}
+                  className="civic-card-3d group flex items-start gap-4 p-4 sm:p-5 transition hover:border-navy-300"
                 >
                   <div
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm ${action.tone}`}
+                    className={`icon-cube-3d flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${action.tone}`}
                   >
                     <Icon className="h-6 w-6" />
                   </div>
@@ -401,7 +405,7 @@ export default function PassengerDashboard() {
                     <p className="mt-1 text-xs text-slate-500 leading-relaxed">{action.desc}</p>
                   </div>
                   <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-navy-900 group-hover:translate-x-0.5 transition shrink-0 mt-1" />
-                </Link>
+                </Tilt3DCard>
               );
             })}
           </div>
@@ -410,7 +414,7 @@ export default function PassengerDashboard() {
         {/* Current Approved Fare + Recent Trips */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Approved Fare Card */}
-          <section className="lg:col-span-5 civic-card p-5 flex flex-col">
+          <section className="lg:col-span-5 civic-card-3d p-5 flex flex-col">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-auto-600">

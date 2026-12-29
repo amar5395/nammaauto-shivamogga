@@ -13,12 +13,30 @@ import React from 'react';
 import { cn } from '../lib/format';
 
 const TONE_STYLES = {
-  navy: { iconWrap: 'bg-navy-50 text-navy-900 border-navy-100', bar: 'bg-navy-900' },
-  amber: { iconWrap: 'bg-amber-50 text-amber-700 border-amber-200', bar: 'bg-auto-500' },
-  emerald: { iconWrap: 'bg-emerald-50 text-emerald-700 border-emerald-200', bar: 'bg-emerald-600' },
-  red: { iconWrap: 'bg-red-50 text-red-700 border-red-200', bar: 'bg-red-600' },
-  sky: { iconWrap: 'bg-sky-50 text-sky-700 border-sky-200', bar: 'bg-sky-600' },
-  slate: { iconWrap: 'bg-slate-100 text-slate-700 border-slate-200', bar: 'bg-slate-500' },
+  navy: {
+    iconWrap: 'bg-gradient-to-br from-navy-700 to-navy-900 text-white border border-navy-800/40',
+    bar: 'bg-gradient-to-r from-navy-900 via-navy-600 to-navy-400',
+  },
+  amber: {
+    iconWrap: 'bg-gradient-to-br from-amber-300 to-amber-500 text-navy-950 border border-amber-400/50',
+    bar: 'bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300',
+  },
+  emerald: {
+    iconWrap: 'bg-gradient-to-br from-emerald-500 to-emerald-700 text-white border border-emerald-600/40',
+    bar: 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-400',
+  },
+  red: {
+    iconWrap: 'bg-gradient-to-br from-red-500 to-red-700 text-white border border-red-600/40',
+    bar: 'bg-gradient-to-r from-red-600 via-red-500 to-orange-400',
+  },
+  sky: {
+    iconWrap: 'bg-gradient-to-br from-sky-500 to-blue-700 text-white border border-sky-600/40',
+    bar: 'bg-gradient-to-r from-sky-600 via-sky-500 to-cyan-400',
+  },
+  slate: {
+    iconWrap: 'bg-gradient-to-br from-slate-600 to-slate-800 text-white border border-slate-700/40',
+    bar: 'bg-gradient-to-r from-slate-600 via-slate-500 to-slate-400',
+  },
 };
 
 export default function StatCard({
@@ -39,12 +57,12 @@ export default function StatCard({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'civic-card relative overflow-hidden p-4 sm:p-5 text-left transition',
-        onClick && 'hover:border-slate-300 hover:shadow-elevated cursor-pointer w-full',
+        'civic-card-3d group overflow-hidden p-4 sm:p-5 text-left',
+        onClick && 'cursor-pointer w-full',
         className
       )}
     >
-      <span className={cn('absolute inset-x-0 top-0 h-0.5', styles.bar)} />
+      <span className={cn('absolute inset-x-0 top-0 h-1 rounded-t-2xl', styles.bar)} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
@@ -53,7 +71,7 @@ export default function StatCard({
           </p>
           {sublabel && <p className="mt-1 text-xs text-slate-500">{sublabel}</p>}
           {trend && (
-            <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+            <span className="mt-2 inline-flex rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700 shadow-sm">
               {trend}
             </span>
           )}
@@ -61,7 +79,7 @@ export default function StatCard({
         {Icon && (
           <div
             className={cn(
-              'flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border',
+              'icon-cube-3d h-10 w-10 sm:h-11 sm:w-11 shrink-0',
               styles.iconWrap
             )}
           >

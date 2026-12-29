@@ -378,8 +378,8 @@ function TicketCard({ ticket, onClose, onDownloadPdf }) {
   };
 
   return (
-    <div className="mt-2.5 overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between bg-emerald-600 px-3 py-2 text-white">
+    <div className="mt-2.5 civic-card-3d overflow-hidden rounded-2xl border border-emerald-200 bg-white">
+      <div className="hologram-strip flex items-center justify-between bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-2 text-white">
         <div className="flex items-center gap-1.5">
           <Ticket className="h-4 w-4" />
           <span className="text-xs font-extrabold tracking-wide uppercase">Prepaid Ticket • Paid</span>
@@ -2274,7 +2274,7 @@ export default function TurboBot() {
       {/* Chat Panel */}
       {open && (
         <div
-          className="turbo-panel-in mb-3 flex h-[min(650px,calc(100vh-100px))] w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+          className="turbo-panel-in glass-surface mb-3 flex h-[min(650px,calc(100vh-100px))] w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-white/80 shadow-[0_28px_65px_-14px_rgba(9,26,43,0.45),0_4px_14px_rgba(9,26,43,0.12)]"
           role="dialog"
           aria-label="Turbo Auto-Rickshaw AI Copilot"
         >
@@ -2734,7 +2734,7 @@ export default function TurboBot() {
                 type="button"
                 onClick={() => sendMessage(chip.message)}
                 disabled={sending}
-                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-navy-900 hover:border-auto-400 hover:bg-amber-50 transition whitespace-nowrap disabled:opacity-50"
+                className="shrink-0 rounded-full border border-slate-200/90 bg-gradient-to-b from-white to-slate-50 px-2.5 py-1 text-[10px] font-semibold text-navy-900 shadow-[0_1.5px_0_rgba(148,163,184,0.35)] hover:border-auto-400 hover:-translate-y-0.5 hover:from-amber-50 hover:to-amber-100/60 active:translate-y-0.5 transition whitespace-nowrap disabled:opacity-50"
               >
                 {chip.label}
               </button>
@@ -2799,7 +2799,12 @@ export default function TurboBot() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="group relative flex items-center gap-2 rounded-full bg-navy-900 pl-3 pr-4 py-2.5 text-white shadow-xl ring-2 ring-auto-400/80 hover:bg-navy-800 hover:scale-[1.04] active:scale-[0.98] transition"
+        className="group relative flex items-center gap-2 rounded-full pl-3 pr-4 py-2.5 text-white ring-2 ring-auto-400/80 hover:-translate-y-0.5 hover:scale-[1.03] active:translate-y-0.5 transition"
+        style={{
+          background: 'linear-gradient(180deg, #1b436e 0%, #0f2942 65%, #091a2b 100%)',
+          boxShadow:
+            'inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 0 #071422, 0 16px 32px -8px rgba(9,26,43,0.58)',
+        }}
         aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo Auto-Rickshaw AI Copilot'}
       >
         <span className="relative flex h-9 w-12 items-center justify-center rounded-full bg-auto-500/20 border border-auto-400/50 px-0.5">
