@@ -29,6 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import config
+from app.bot import handle_bot_message
 from app.db import (
     create_notification,
     db_session,
@@ -271,7 +272,11 @@ def _build_receipt_dict(trip: dict[str, Any]) -> dict[str, Any]:
         "is_night": trip["is_night"],
         "estimated_fare": trip["estimated_fare"],
         "final_fare": trip["final_fare"],
-        "payment_status": "simulated_prepaid_confirmed" if trip["status"] != "cancelled" else "voided",
+        "payment_status": trip.get("payment_status") or ("paid" if trip["status"] != "cancelled" else "voided"),
+        "payment_method": trip.get("payment_method"),
+        "payment_ref": trip.get("payment_ref"),
+        "paid_at": trip.get("paid_at"),
+        "ticket_code": trip.get("ticket_code") or f"TKT-{trip['trip_ref']}",
         "driver_qr_token": trip.get("driver_qr_token"),
         "requested_at": trip.get("requested_at"),
         "completed_at": trip.get("completed_at"),
@@ -3074,6 +3079,239 @@ def admin_update_settings(
         log_audit(conn, actor=user, action="settings_updated", entity_type="settings", entity_id="global", details=payload.settings)
         rows = conn.execute("SELECT * FROM settings ORDER BY key ASC").fetchall()
     return {r["key"]: {"value": r["value"], "description": r["description"], "updated_at": r["updated_at"]} for r in rows}
+
+
+# ---------------------------------------------------------------------------
+# NammaBot AI Assistant — Guided Actions, Simulated Online Payment & Ticket
+# ---------------------------------------------------------------------------
+
+class BotMessageRequest(BaseModel):
+    message: str = ""
+
+
+class BotPayAndTicketRequest(BaseModel):
+    pickup_name: str
+    pickup_lat: float
+    pickup_lng: float
+    drop_name: str
+    drop_lat: float
+    drop_lng: float
+    stand_id: Optional[int] = None
+    wait_minutes: float = 0.0
+    luggage_count: int = 0
+    is_night: Optional[bool] = None
+    payment_method: str = "upi"
+    notes: Optional[str] = "Booked via NammaBot Assistant"
+
+
+@app.post("/api/bot/message")
+def bot_message(
+    payload: BotMessageRequest,
+    user: Optional[dict[str, Any]] = Depends(optional_user),
+):
+    with db_session() as conn:
+        return handle_bot_message(conn, payload.message, user)
+
+
+@app.post("/api/bot/pay-and-ticket")
+async def bot_pay_and_ticket(
+    payload: BotPayAndTicketRequest,
+    user: dict[str, Any] = Depends(require_roles("passenger", "admin", "police")),
+):
+    """
+    Completes a SIMULATED online prepaid payment for the hackathon demo, creates a real
+    trip in SQLite with smart driver matching, records audit log + WebSocket broadcast,
+    and returns a printable/downloadable Digital Prepaid Ticket + verification QR URL.
+    """
+    allowed_methods = {"upi", "card", "netbanking", "wallet"}
+    pay_method = (payload.payment_method or "upi").strip().lower()
+    if pay_method not in allowed_methods:
+        raise HTTPException(status_code=400, detail="Unsupported payment method.")
+
+    now = utc_now_iso()
+    trip_ref = _gen_ref("SMG-TRIP")
+    ticket_code = _gen_ref("TKT-SMG")
+    payment_ref = f"{pay_method.upper()}-SMG-{secrets.token_hex(4).upper()}"
+
+    with db_session() as conn:
+        calc = calculate_fare(
+            conn,
+            pickup_lat=payload.pickup_lat,
+            pickup_lng=payload.pickup_lng,
+            drop_lat=payload.drop_lat,
+            drop_lng=payload.drop_lng,
+            wait_minutes=payload.wait_minutes,
+            luggage_count=payload.luggage_count,
+            is_night=payload.is_night,
+        )
+        candidates = smart_match_drivers(
+            conn,
+            payload.pickup_lat,
+            payload.pickup_lng,
+            require_online=True,
+        )
+        matched = candidates[0] if candidates else None
+        driver_id = matched["driver_id"] if matched else None
+        vehicle_id = matched["vehicle_id"] if matched else None
+        match_score = matched["score"] if matched else None
+
+        cur = conn.execute(
+            """
+            INSERT INTO trips (
+                trip_ref, passenger_id, driver_id, vehicle_id, stand_id,
+                pickup_name, pickup_lat, pickup_lng, drop_name, drop_lat, drop_lng,
+                straight_line_km, road_factor, distance_km, est_duration_min,
+                fare_rule_id, fare_rule_version, base_fare, extra_distance_km,
+                distance_charge, wait_minutes, waiting_charge, luggage_count,
+                luggage_charge, prepaid_fee, night_surcharge, is_night,
+                estimated_fare, final_fare, payment_status, payment_method,
+                payment_ref, paid_at, ticket_code, status, matching_score,
+                notes, requested_at, updated_at
+            ) VALUES (
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, 'paid', ?,
+                ?, ?, ?, 'requested', ?,
+                ?, ?, ?
+            )
+            """,
+            (
+                trip_ref,
+                user["id"],
+                driver_id,
+                vehicle_id,
+                payload.stand_id,
+                payload.pickup_name,
+                payload.pickup_lat,
+                payload.pickup_lng,
+                payload.drop_name,
+                payload.drop_lat,
+                payload.drop_lng,
+                calc["straight_line_km"],
+                calc["road_factor"],
+                calc["distance_km"],
+                calc["est_duration_min"],
+                calc["fare_rule_id"],
+                calc["fare_rule_version"],
+                calc["base_fare"],
+                calc["extra_distance_km"],
+                calc["distance_charge"],
+                calc["wait_minutes"],
+                calc["waiting_charge"],
+                calc["luggage_count"],
+                calc["luggage_charge"],
+                calc["prepaid_fee"],
+                calc["night_surcharge"],
+                1 if calc["is_night"] else 0,
+                calc["total_fare"],
+                calc["total_fare"],
+                pay_method,
+                payment_ref,
+                now,
+                ticket_code,
+                match_score,
+                payload.notes or "Booked via NammaBot Assistant",
+                now,
+                now,
+            ),
+        )
+        tid = int(cur.lastrowid)
+        trip_row = conn.execute(f"{TRIP_SELECT_SQL} WHERE t.id = ?", (tid,)).fetchone()
+        trip = _enrich_trip(conn, trip_row)
+
+        if driver_id:
+            drv_u = conn.execute("SELECT user_id FROM drivers WHERE id = ?", (driver_id,)).fetchone()
+            if drv_u:
+                create_notification(
+                    conn,
+                    user_id=drv_u["user_id"],
+                    title=f"Prepaid Ticket {ticket_code}",
+                    message=f"PAID ({pay_method.upper()}) • {payload.pickup_name} → {payload.drop_name} (₹{calc['total_fare']:.0f})",
+                    category="trip",
+                    severity="medium",
+                    link="/driver/trips",
+                )
+        create_notification(
+            conn,
+            user_id=user["id"],
+            title=f"Ticket Generated: {ticket_code}",
+            message=f"Paid ₹{calc['total_fare']:.2f} (Simulated {pay_method.upper()}). Ref: {payment_ref}",
+            category="trip",
+            severity="low",
+            link="/trips",
+        )
+        log_audit(
+            conn,
+            actor=user,
+            action="bot_prepaid_ticket_issued",
+            entity_type="trip",
+            entity_id=tid,
+            details={
+                "trip_ref": trip_ref,
+                "ticket_code": ticket_code,
+                "payment_ref": payment_ref,
+                "payment_method": pay_method,
+                "amount": calc["total_fare"],
+                "simulated_payment": True,
+            },
+        )
+
+    await ws_manager.broadcast(
+        "booking_created",
+        {
+            "trip_id": tid,
+            "trip_ref": trip_ref,
+            "ticket_code": ticket_code,
+            "driver_id": driver_id,
+            "status": "requested",
+            "payment_status": "paid",
+            "pickup_name": payload.pickup_name,
+            "drop_name": payload.drop_name,
+            "estimated_fare": calc["total_fare"],
+        },
+    )
+
+    driver_qr = trip.get("driver_qr_token")
+    return {
+        "trip": trip,
+        "ticket": {
+            "ticket_code": ticket_code,
+            "trip_id": tid,
+            "trip_ref": trip_ref,
+            "status": "requested",
+            "payment_status": "paid",
+            "payment_method": pay_method,
+            "payment_ref": payment_ref,
+            "paid_at": now,
+            "simulated_payment_notice": "Simulated online payment for hackathon demo — no real money charged.",
+            "passenger_name": trip.get("passenger_name"),
+            "pickup_name": trip["pickup_name"],
+            "drop_name": trip["drop_name"],
+            "distance_km": trip["distance_km"],
+            "est_duration_min": trip["est_duration_min"],
+            "fare_rule_version": trip["fare_rule_version"],
+            "base_fare": trip["base_fare"],
+            "extra_distance_km": trip["extra_distance_km"],
+            "distance_charge": trip["distance_charge"],
+            "waiting_charge": trip["waiting_charge"],
+            "luggage_charge": trip["luggage_charge"],
+            "prepaid_fee": trip["prepaid_fee"],
+            "night_surcharge": trip["night_surcharge"],
+            "total_fare": trip["final_fare"],
+            "driver_name": trip.get("driver_name"),
+            "driver_code": trip.get("driver_code"),
+            "vehicle_reg_number": trip.get("vehicle_reg_number"),
+            "vehicle_type": trip.get("vehicle_type"),
+            "driver_qr_token": driver_qr,
+            "qr_image_url": f"/api/qr/{driver_qr}.png" if driver_qr else None,
+            "verify_url": f"/verify/{driver_qr}" if driver_qr else "/verify",
+            "receipt_pdf_url": f"/api/trips/{tid}/receipt.pdf",
+        },
+    }
 
 
 # ---------------------------------------------------------------------------

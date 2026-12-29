@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
+import NammaBot from './components/NammaBot';
 import { useAuth } from './lib/auth';
 
 // Public Pages
@@ -44,6 +45,7 @@ function QrAliasRoute() {
 
 export default function App() {
   return (
+    <>
     <Routes>
       {/* Public */}
       <Route path="/" element={<LandingPage />} />
@@ -190,5 +192,7 @@ export default function App() {
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <NammaBot />
+    </>
   );
 }

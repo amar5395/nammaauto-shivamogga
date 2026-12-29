@@ -30,6 +30,7 @@
 | **Passengers / Citizens** | Pre-booking from authorized stands, transparent standardized fare calculation before riding, QR driver/vehicle verification, downloadable PDF receipts, and grievance tracking with evidence upload. |
 | **Auto Drivers** | Digital registration & renewal tracking, online/offline stand availability, real-time trip request dispatch, printable QR ID Card & Vehicle Sticker, and earnings/compliance tracking. |
 | **Traffic Police & Admin** | Centralized KPI dashboard, driver/vehicle/permit approval workflows, versioned fare rule management, QR-linked digital 6-point inspections, violation logging, AI-assisted grievance triage, repeat-offender alerts (`>=2`), immutable audit trail, and PDF/CSV exports. |
+| **NammaBot Assistant (All Screens)** | Floating guided assistant (`POST /api/bot/message`, `POST /api/bot/pay-and-ticket`) that understands route booking requests (e.g., *"Book from City Bus Stand to Kuvempu University"*), calculates the official fare, previews the nearest online verified auto, guides **simulated online payment (UPI/Card/NetBanking/Wallet)**, and immediately generates a **Digital Prepaid Ticket with embedded QR verification & downloadable PDF**. |
 
 **Flagship Demo Flow:** *City Bus Stand → Kuvempu University (Shankaraghatta)* — one-click booking preset, transparent fare estimate, smart driver matching, QR verification (public vs. police view), live WebSocket trip lifecycle, downloadable ReportLab PDF receipt, rating, and grievance filing.
 

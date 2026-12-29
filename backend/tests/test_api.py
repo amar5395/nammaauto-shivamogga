@@ -396,3 +396,88 @@ def test_inspection_violation_audit_and_exports(client: TestClient):
     assert pdf_r.status_code == 200
     assert pdf_r.headers["content-type"] == "application/pdf"
     assert pdf_r.content.startswith(b"%PDF")
+
+
+def test_nammabot_booking_payment_and_ticket(client):
+    # 1. Public booking intent extracts both Shivamogga locations and returns real fare + driver preview
+    r = client.post(
+        "/api/bot/message",
+        json={"message": "Book an auto from City Bus Stand to Kuvempu University"},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["intent"] == "booking"
+    draft = data["booking_draft"]
+    assert "City Bus Stand" in draft["pickup_name"]
+    assert "Kuvempu University" in draft["drop_name"]
+    assert draft["fare"]["total_fare"] > 0
+
+    # 2. Missing pickup triggers helpful clarification
+    r_clar = client.post(
+        "/api/bot/message",
+        json={"message": "Book an auto to Kuvempu University"},
+    )
+    assert r_clar.status_code == 200
+    assert r_clar.json()["intent"] == "booking_clarify"
+
+    # 3. QR verification through bot masks PII
+    r_ver = client.post("/api/bot/message", json={"message": "Verify NMA-DRV-4821-ACT"})
+    assert r_ver.status_code == 200
+    vc = r_ver.json()["verification_card"]
+    assert vc["verification_badge"] == "ACTIVE"
+    assert "*" in vc["masked_phone"]
+
+    # 4. Simulated online payment generates real trip + ticket code + PDF ticket with QR
+    pax = _login(client, "passenger@shivamogga.demo")
+    pay = client.post(
+        "/api/bot/pay-and-ticket",
+        headers=_auth_header(pax["access_token"]),
+        json={
+            "pickup_name": draft["pickup_name"],
+            "pickup_lat": draft["pickup_lat"],
+            "pickup_lng": draft["pickup_lng"],
+            "drop_name": draft["drop_name"],
+            "drop_lat": draft["drop_lat"],
+            "drop_lng": draft["drop_lng"],
+            "stand_id": draft["stand_id"],
+            "payment_method": "upi",
+        },
+    )
+    assert pay.status_code == 200
+    ticket = pay.json()["ticket"]
+    assert ticket["ticket_code"].startswith("TKT-SMG-")
+    assert ticket["payment_status"] == "paid"
+    assert ticket["payment_ref"].startswith("UPI-SMG-")
+    assert ticket["qr_image_url"]
+
+    # Download PDF ticket
+    pdf_t = client.get(ticket["receipt_pdf_url"], headers=_auth_header(pax["access_token"]))
+    assert pdf_t.status_code == 200
+    assert pdf_t.headers["content-type"] == "application/pdf"
+    assert pdf_t.content.startswith(b"%PDF")
+
+    # Bot can retrieve the newly issued ticket for the logged-in passenger
+    r_trips = client.post(
+        "/api/bot/message",
+        headers=_auth_header(pax["access_token"]),
+        json={"message": f"Show my ticket {ticket['ticket_code']}"},
+    )
+    assert r_trips.status_code == 200
+    assert r_trips.json()["intent"] == "my_trips"
+    assert any(t["ticket_code"] == ticket["ticket_code"] for t in r_trips.json()["trips_list"])
+
+    # Unauthenticated pay-and-ticket is rejected (RBAC intact)
+    client.cookies.clear()
+    unauth = client.post(
+        "/api/bot/pay-and-ticket",
+        json={
+            "pickup_name": draft["pickup_name"],
+            "pickup_lat": draft["pickup_lat"],
+            "pickup_lng": draft["pickup_lng"],
+            "drop_name": draft["drop_name"],
+            "drop_lat": draft["drop_lat"],
+            "drop_lng": draft["drop_lng"],
+            "payment_method": "upi",
+        },
+    )
+    assert unauth.status_code in (401, 403)

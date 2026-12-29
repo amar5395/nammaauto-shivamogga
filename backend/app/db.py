@@ -203,6 +203,11 @@ CREATE TABLE IF NOT EXISTS trips (
     is_night INTEGER NOT NULL DEFAULT 0,
     estimated_fare REAL NOT NULL,
     final_fare REAL NOT NULL,
+    payment_status TEXT NOT NULL DEFAULT 'pending',
+    payment_method TEXT,
+    payment_ref TEXT,
+    paid_at TEXT,
+    ticket_code TEXT,
     status TEXT NOT NULL DEFAULT 'requested'
         CHECK(status IN ('requested','accepted','arrived','in_progress','completed','cancelled','rejected')),
     matching_score REAL,
@@ -378,6 +383,19 @@ CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner_type, owner_id
 def init_db() -> None:
     with db_session() as conn:
         conn.executescript(SCHEMA_SQL)
+        # Safe idempotent migration for prepaid payment & ticket columns on existing DBs
+        existing_trip_cols = {
+            r["name"] for r in conn.execute("PRAGMA table_info(trips)").fetchall()
+        }
+        for col_name, col_def in [
+            ("payment_status", "TEXT NOT NULL DEFAULT 'pending'"),
+            ("payment_method", "TEXT"),
+            ("payment_ref", "TEXT"),
+            ("paid_at", "TEXT"),
+            ("ticket_code", "TEXT"),
+        ]:
+            if col_name not in existing_trip_cols:
+                conn.execute(f"ALTER TABLE trips ADD COLUMN {col_name} {col_def}")
         now = utc_now_iso()
         default_settings = [
             (

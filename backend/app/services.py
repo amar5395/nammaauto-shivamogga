@@ -18,6 +18,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
     HRFlowable,
+    Image as RLImage,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -843,7 +844,22 @@ def generate_trip_receipt_pdf(receipt: dict[str, Any]) -> bytes:
         ["Pickup", receipt["pickup_name"], "Requested At", str(receipt.get("requested_at", ""))[:19].replace("T", " ")],
         ["Destination", receipt["drop_name"], "Completed At", str(receipt.get("completed_at") or "-")[:19].replace("T", " ")],
         ["Est. Road Distance", f"{receipt['distance_km']:.2f} km (Haversine × {receipt['road_factor']:.2f})", "Est. Duration", f"{receipt['est_duration_min']} min"],
+        [
+            "Ticket Code",
+            receipt.get("ticket_code") or f"TKT-{receipt['trip_ref']}",
+            "Payment",
+            f"{str(receipt.get('payment_status') or 'pending').upper()} ({str(receipt.get('payment_method') or 'Prepaid').upper()})",
+        ],
     ]
+    if receipt.get("payment_ref"):
+        meta_rows.append(
+            [
+                "Payment Ref",
+                receipt["payment_ref"],
+                "Paid At",
+                str(receipt.get("paid_at") or "-")[:19].replace("T", " "),
+            ]
+        )
     meta_tbl = Table(meta_rows, colWidths=[34 * mm, 64 * mm, 30 * mm, 46 * mm])
     meta_tbl.setStyle(
         TableStyle(
@@ -899,7 +915,47 @@ def generate_trip_receipt_pdf(receipt: dict[str, Any]) -> bytes:
         )
     )
     story.append(fare_tbl)
-    story.append(Spacer(1, 14))
+    story.append(Spacer(1, 12))
+
+    # Optional QR verification block for prepaid ticket
+    qr_token = receipt.get("driver_qr_token")
+    if qr_token:
+        try:
+            qr_png = generate_qr_png_bytes(qr_token)
+            qr_img = RLImage(io.BytesIO(qr_png), width=26 * mm, height=26 * mm)
+            qr_box = Table(
+                [
+                    [
+                        qr_img,
+                        Paragraph(
+                            f"<b>Prepaid Ticket &amp; Vehicle Verification QR</b><br/>"
+                            f"<font size='8.5' color='#334155'>Scan inside the auto before boarding to verify driver &amp; permit validity.<br/>"
+                            f"QR Token: <b>{qr_token}</b> • Ticket: <b>{receipt.get('ticket_code') or receipt['trip_ref']}</b><br/>"
+                            f"Zero personal information is embedded inside this QR code.</font>",
+                            ParagraphStyle("QRNote", parent=styles["Normal"], fontSize=9, leading=13, textColor=navy),
+                        ),
+                    ]
+                ],
+                colWidths=[32 * mm, 142 * mm],
+            )
+            qr_box.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+                        ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#cbd5e1")),
+                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                        ("TOPPADDING", (0, 0), (-1, -1), 6),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ]
+                )
+            )
+            story.append(qr_box)
+            story.append(Spacer(1, 10))
+        except Exception:
+            pass
+
     story.append(HRFlowable(width="100%", thickness=0.75, color=colors.HexColor("#cbd5e1")))
     story.append(Spacer(1, 6))
     story.append(
