@@ -1014,3 +1014,86 @@ def test_echallan_legal_workflow_and_integrity(client: TestClient):
     assert t_pend.json()["intent"] == "challan_lookup"
     assert len(t_pend.json()["challans_list"]) >= 1
     client.cookies.clear()
+
+
+def test_integrations_status_ocr_and_razorpay_hmac(client: TestClient, monkeypatch):
+    import hashlib
+    import hmac
+    from app.integrations import verify_razorpay_signature
+
+    # Ensure unconfigured mode for deterministic test isolation
+    for k in ("GEMINI_API_KEY", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"):
+        monkeypatch.delenv(k, raising=False)
+
+    # 1. /api/integrations/status returns ZERO secret values
+    st = client.get("/api/integrations/status")
+    assert st.status_code == 200
+    sbody = st.json()
+    assert sbody["gemini"]["configured"] is False
+    assert sbody["razorpay"]["configured"] is False
+    assert sbody["supabase"]["configured"] is False
+    assert "api_key" not in st.text.lower()
+    assert "service_role_key" not in st.text.lower()
+    assert "key_secret" not in st.text.lower()
+
+    # 2. /api/payments/config graceful fallback
+    pc = client.get("/api/payments/config")
+    assert pc.status_code == 200
+    assert pc.json()["razorpay_enabled"] is False
+    assert pc.json()["mode"] == "simulated_demo"
+    assert pc.json()["key_id"] is None
+
+    # Create order returns graceful simulated_demo fallback when unconfigured
+    pax = _login(client, "passenger@shivamogga.demo")
+    ord_r = client.post(
+        "/api/payments/razorpay/create-order",
+        headers=_auth_header(pax["access_token"]),
+        json={
+            "purpose": "trip",
+            "trip_draft": {
+                "pickup_lat": 13.9325,
+                "pickup_lng": 75.5681,
+                "drop_lat": 13.9675,
+                "drop_lng": 75.5788,
+                "is_night": False,
+            },
+        },
+    )
+    assert ord_r.status_code == 200
+    assert ord_r.json()["mode"] == "simulated_demo"
+    assert ord_r.json()["amount_inr"] > 0
+
+    # 3. /api/ocr/extract-document graceful fallback on tiny valid PNG
+    tiny_png = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+        b"\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    ocr = client.post(
+        "/api/ocr/extract-document",
+        data={"doc_type": "license"},
+        files={"file": ("sample_dl.png", tiny_png, "image/png")},
+    )
+    assert ocr.status_code == 200
+    assert ocr.json()["ok"] is False
+    assert ocr.json()["mode"] == "fallback_unconfigured"
+    assert "GEMINI_API_KEY" in ocr.json()["message"]
+
+    # 4. Real HMAC-SHA256 Razorpay signature verification: valid passes, tampered fails
+    secret = "test_rzp_secret_123456"
+    order_id = "order_TestABC123"
+    payment_id = "pay_TestXYZ789"
+    valid_sig = hmac.new(secret.encode(), f"{order_id}|{payment_id}".encode(), hashlib.sha256).hexdigest()
+    assert verify_razorpay_signature(order_id, payment_id, valid_sig, secret) is True
+    assert verify_razorpay_signature(order_id, payment_id, valid_sig[:-1] + ("0" if valid_sig[-1] != "0" else "1"), secret) is False
+    assert verify_razorpay_signature(order_id, payment_id, valid_sig, "wrong_secret") is False
+
+    # 5. Supabase health RBAC: passenger 403, admin graceful 200
+    assert client.post("/api/admin/supabase/health", headers=_auth_header(pax["access_token"])).status_code == 403
+    client.cookies.clear()
+    adm = _login(client, "admin@shivamogga.demo")
+    sb_h = client.post("/api/admin/supabase/health", headers=_auth_header(adm["access_token"]))
+    assert sb_h.status_code == 200
+    assert sb_h.json()["configured"] is False
+    assert sb_h.json()["ok"] is False
+    client.cookies.clear()

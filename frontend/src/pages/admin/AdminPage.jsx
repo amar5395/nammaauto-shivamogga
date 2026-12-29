@@ -7,6 +7,15 @@ import {
   Search,
   Save,
   ShieldCheck,
+  PlugZap,
+  Sparkles,
+  CreditCard,
+  Database,
+  CheckCircle2,
+  CircleDashed,
+  CloudUpload,
+  Wifi,
+  Lock,
 } from 'lucide-react';
 import api, { buildQuery } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -16,11 +25,13 @@ import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
 import Layout from '../../components/Layout';
+import Tilt3DCard from '../../components/Tilt3DCard';
 
 const TABS = [
   { id: 'users', label: 'Users & Roles', icon: Users },
   { id: 'audit', label: 'Audit Trail', icon: ScrollText },
   { id: 'settings', label: 'System Settings', icon: Settings },
+  { id: 'integrations', label: 'API Integrations', icon: PlugZap },
 ];
 
 const SETTING_META = {
@@ -75,6 +86,10 @@ export default function AdminPage() {
   const [auditEntity, setAuditEntity] = useState('all');
   const [savingKey, setSavingKey] = useState('');
 
+  const [integrations, setIntegrations] = useState(null);
+  const [supaHealth, setSupaHealth] = useState(null);
+  const [supaBusy, setSupaBusy] = useState('');
+
   const loadTab = useCallback(async () => {
     setLoading(true);
     try {
@@ -106,6 +121,9 @@ export default function AdminPage() {
           draft[s.key] = String(s.value ?? '');
         });
         setSettingsDraft(draft);
+      } else if (activeTab === 'integrations') {
+        const res = await api.get('/api/integrations/status');
+        setIntegrations(res);
       }
     } catch (err) {
       toast.error(err.message || `Failed to load ${activeTab}`);
@@ -113,6 +131,41 @@ export default function AdminPage() {
       setLoading(false);
     }
   }, [activeTab, auditEntity, auditSearch, toast]);
+
+  const handleSupabaseHealth = async () => {
+    setSupaBusy('health');
+    try {
+      const res = await api.post('/api/admin/supabase/health', {});
+      setSupaHealth(res);
+      if (res?.ok) {
+        toast.success(res.message || 'Supabase connection healthy.');
+      } else if (res?.configured === false) {
+        toast.info(res.message || 'Supabase not configured yet — running local SQLite WAL.');
+      } else {
+        toast.warning(res?.message || 'Supabase health check returned a warning.');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Supabase health check failed');
+    } finally {
+      setSupaBusy('');
+    }
+  };
+
+  const handleSupabaseSync = async () => {
+    setSupaBusy('sync');
+    try {
+      const res = await api.post('/api/admin/supabase/sync-snapshot', {});
+      if (res?.ok) {
+        toast.success(res.message || 'Backup snapshot synced to Supabase Storage.');
+      } else {
+        toast.info(res?.message || 'Add Supabase credentials in backend/.env to sync snapshots.');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Snapshot sync failed');
+    } finally {
+      setSupaBusy('');
+    }
+  };
 
   useEffect(() => {
     loadTab();
@@ -452,6 +505,214 @@ export default function AdminPage() {
             </>
           )}
         </form>
+      )}
+
+      {/* Tab Content: API Integrations */}
+      {activeTab === 'integrations' && (
+        <div className="space-y-5">
+          {loading && !integrations ? (
+            <div className="civic-card-3d p-6">
+              <LoadingSpinner label="Checking integration status…" />
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                {/* Google Gemini AI Card */}
+                <Tilt3DCard maxTilt={3} className="civic-card-3d p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className="icon-cube-3d flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 border border-violet-200 text-violet-700">
+                          <Sparkles className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-extrabold text-slate-900">Google Gemini AI</h3>
+                          <p className="font-mono text-[11px] text-slate-500">
+                            {integrations?.gemini?.model || 'gemini-2.0-flash'}
+                          </p>
+                        </div>
+                      </div>
+                      {integrations?.gemini?.configured ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Live
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                          <CircleDashed className="h-3.5 w-3.5" /> Local Fallback
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-xs text-slate-600 space-y-1.5">
+                      <div className="font-semibold text-slate-800">Capabilities</div>
+                      <ul className="space-y-1 list-disc pl-4">
+                        <li>Multilingual English / Kannada Turbo Q&amp;A fallback</li>
+                        <li>Driving Licence, RC &amp; Permit OCR auto-fill</li>
+                        <li>Strict Shivamogga legal &amp; 10 km limit grounding</li>
+                      </ul>
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] font-mono text-slate-600">
+                    Env: GEMINI_API_KEY • GEMINI_MODEL
+                  </div>
+                </Tilt3DCard>
+
+                {/* Razorpay Test Mode Card */}
+                <Tilt3DCard maxTilt={3} className="civic-card-3d p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className="icon-cube-3d flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 border border-sky-200 text-sky-700">
+                          <CreditCard className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-extrabold text-slate-900">Razorpay Test Mode</h3>
+                          <p className="font-mono text-[11px] text-slate-500">
+                            {integrations?.razorpay?.key_id_masked || 'Unconfigured'}
+                          </p>
+                        </div>
+                      </div>
+                      {integrations?.razorpay?.configured ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Live Test Mode
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                          <CircleDashed className="h-3.5 w-3.5" /> Simulated Demo
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-navy-50 border border-navy-200 px-2.5 py-0.5 text-[10px] font-bold text-navy-900">
+                        <Lock className="h-3 w-3" /> HMAC-SHA256 Verified
+                      </span>
+                      <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+                        Server-Side Amount
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-600">
+                      Powers Turbo prepaid auto tickets and compoundable e-Challan payments with server-verified signatures.
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] font-mono text-slate-600">
+                    Env: RAZORPAY_KEY_ID • RAZORPAY_KEY_SECRET
+                  </div>
+                </Tilt3DCard>
+
+                {/* Supabase Cloud Card */}
+                <Tilt3DCard maxTilt={3} className="civic-card-3d p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className="icon-cube-3d flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700">
+                          <Database className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-extrabold text-slate-900">Supabase Cloud</h3>
+                          <p className="font-mono text-[11px] text-slate-500 truncate max-w-[160px]">
+                            {integrations?.supabase?.url_host || 'Local SQLite WAL'}
+                          </p>
+                        </div>
+                      </div>
+                      {integrations?.supabase?.configured ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Configured
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                          <CircleDashed className="h-3.5 w-3.5" /> SQLite WAL
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-xs text-slate-600 space-y-1">
+                      <div>
+                        Backup bucket:{' '}
+                        <code className="font-mono text-[11px] text-navy-900 bg-slate-100 px-1.5 py-0.5 rounded">
+                          {integrations?.supabase?.backup_bucket || 'nammaauto-backups'}
+                        </code>
+                      </div>
+                      {supaHealth && (
+                        <div
+                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold border ${
+                            supaHealth.ok
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-amber-50 text-amber-900 border-amber-200'
+                          }`}
+                        >
+                          {supaHealth.message || (supaHealth.ok ? 'Connection OK' : 'Not connected')}
+                        </div>
+                      )}
+                    </div>
+
+                    {isAdmin && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={supaBusy === 'health'}
+                          onClick={handleSupabaseHealth}
+                          className="btn-secondary py-1.5 px-3 text-xs"
+                        >
+                          <Wifi className="h-3.5 w-3.5" />
+                          {supaBusy === 'health' ? 'Testing…' : 'Test Connection'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={supaBusy === 'sync'}
+                          onClick={handleSupabaseSync}
+                          className="btn-emerald py-1.5 px-3 text-xs"
+                        >
+                          <CloudUpload className="h-3.5 w-3.5" />
+                          {supaBusy === 'sync' ? 'Syncing…' : 'Sync Backup Snapshot'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] font-mono text-slate-600">
+                    Env: SUPABASE_URL • SUPABASE_SERVICE_ROLE_KEY
+                  </div>
+                </Tilt3DCard>
+              </div>
+
+              {/* Safe Setup Guide */}
+              <div className="civic-card-3d p-5 space-y-3 border-amber-200 bg-gradient-to-r from-amber-50/70 via-white to-slate-50">
+                <div className="flex items-start gap-2.5">
+                  <Lock className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="space-y-1 text-xs text-slate-700">
+                    <div className="text-sm font-extrabold text-slate-900">
+                      Safe Setup Guide — <code className="font-mono">backend/.env</code>
+                    </div>
+                    <p>
+                      Configure optional live integrations locally by editing <code className="font-mono font-semibold">backend/.env</code> (copy from <code className="font-mono">backend/.env.example</code>) and restarting the FastAPI server.{' '}
+                      <strong className="text-red-700">Never commit .env files or paste API secrets into chat.</strong>{' '}
+                      This status endpoint never returns raw secret values.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 text-[11px] font-mono text-navy-900">
+                  {[
+                    'GEMINI_API_KEY',
+                    'GEMINI_MODEL',
+                    'RAZORPAY_KEY_ID',
+                    'RAZORPAY_KEY_SECRET',
+                    'SUPABASE_URL',
+                    'SUPABASE_ANON_KEY',
+                    'SUPABASE_SERVICE_ROLE_KEY',
+                    'SUPABASE_BACKUP_BUCKET',
+                    'SUPABASE_EVIDENCE_BUCKET',
+                    'DATABASE_URL',
+                  ].map((envKey) => (
+                    <div key={envKey} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold">
+                      {envKey}=
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       )}
     </div>
     </Layout>

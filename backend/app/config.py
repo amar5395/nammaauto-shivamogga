@@ -10,6 +10,84 @@ APP_VERSION = "1.0.0"
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BACKEND_DIR.parent
 FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
+ENV_FILE = BACKEND_DIR / ".env"
+
+
+def _load_dotenv_stdlib(path: Path) -> None:
+    """Minimal stdlib .env loader; never overrides existing environment variables."""
+    if not path.exists() or not path.is_file():
+        return
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if not key:
+                continue
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1]
+            os.environ.setdefault(key, val)
+    except OSError:
+        pass
+
+
+_load_dotenv_stdlib(ENV_FILE)
+
+
+# Dynamic getters for optional external integrations (never stale during tests)
+def get_gemini_api_key() -> str:
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+
+def get_gemini_model() -> str:
+    return os.environ.get("GEMINI_MODEL", "gemini-2.0-flash").strip() or "gemini-2.0-flash"
+
+
+def get_razorpay_key_id() -> str:
+    return os.environ.get("RAZORPAY_KEY_ID", "").strip()
+
+
+def get_razorpay_key_secret() -> str:
+    return os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
+
+
+def get_supabase_url() -> str:
+    return os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+
+
+def get_supabase_anon_key() -> str:
+    return os.environ.get("SUPABASE_ANON_KEY", "").strip()
+
+
+def get_supabase_service_role_key() -> str:
+    return os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+
+
+def get_supabase_backup_bucket() -> str:
+    return os.environ.get("SUPABASE_BACKUP_BUCKET", "nammaauto-backups").strip() or "nammaauto-backups"
+
+
+def get_supabase_evidence_bucket() -> str:
+    return os.environ.get("SUPABASE_EVIDENCE_BUCKET", "nammaauto-evidence").strip() or "nammaauto-evidence"
+
+
+def get_database_url() -> str:
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+GEMINI_API_KEY = get_gemini_api_key()
+GEMINI_MODEL = get_gemini_model()
+RAZORPAY_KEY_ID = get_razorpay_key_id()
+RAZORPAY_KEY_SECRET = get_razorpay_key_secret()
+SUPABASE_URL = get_supabase_url()
+SUPABASE_ANON_KEY = get_supabase_anon_key()
+SUPABASE_SERVICE_ROLE_KEY = get_supabase_service_role_key()
+SUPABASE_BACKUP_BUCKET = get_supabase_backup_bucket()
+SUPABASE_EVIDENCE_BUCKET = get_supabase_evidence_bucket()
+DATABASE_URL = get_database_url()
 
 DATA_DIR = Path(os.environ.get("NAMMAAUTO_DATA_DIR", str(BACKEND_DIR / "data")))
 DB_PATH = Path(os.environ.get("NAMMAAUTO_DB_PATH", str(DATA_DIR / "nammaauto.db")))

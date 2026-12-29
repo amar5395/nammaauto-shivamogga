@@ -48,6 +48,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { openRazorpayCheckout } from '../lib/razorpay';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 import {
@@ -495,13 +496,14 @@ function TicketCard({ ticket, onClose, onDownloadPdf }) {
   );
 }
 
-function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
+function BookingDraftCard({ draft, user, paymentConfig, onPaySuccess, onClose }) {
   const { login } = useAuth();
   const toast = useToast();
   const [payOpen, setPayOpen] = useState(false);
   const [method, setMethod] = useState('upi');
   const [paying, setPaying] = useState(false);
   const [paidDone, setPaidDone] = useState(false);
+  const rzpEnabled = Boolean(paymentConfig?.razorpay_enabled);
 
   const fare = draft.fare || {};
   const payer = draft.payer_info || {
@@ -516,10 +518,12 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
   const executePayment = async (loginAsDemo = false) => {
     setPaying(true);
     try {
+      let sessionUser = user;
       if (loginAsDemo) {
-        await login('passenger@shivamogga.demo', 'Demo@1234');
+        const logged = await login('passenger@shivamogga.demo', 'Demo@1234');
+        sessionUser = logged?.user || sessionUser;
       }
-      const res = await api.post('/api/bot/pay-and-ticket', {
+      const tripDraft = {
         pickup_name: draft.pickup_name,
         pickup_lat: draft.pickup_lat,
         pickup_lng: draft.pickup_lng,
@@ -530,8 +534,45 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
         wait_minutes: draft.wait_minutes || 0,
         luggage_count: draft.luggage_count || 0,
         is_night: draft.is_night,
-        payment_method: method,
         notes: 'Booked & paid via Turbo AI Copilot',
+      };
+
+      if (rzpEnabled) {
+        const order = await api.post('/api/payments/razorpay/create-order', {
+          purpose: 'trip',
+          trip_draft: tripDraft,
+        });
+        if (order?.mode === 'razorpay_test' && order?.order_id) {
+          const checkoutRes = await openRazorpayCheckout({
+            key_id: order.key_id,
+            order_id: order.order_id,
+            amount_paise: order.amount_paise,
+            currency: order.currency || 'INR',
+            name: 'NammaAuto Shivamogga',
+            description: `${draft.pickup_name} → ${draft.drop_name} (Test Mode)`,
+            prefill: {
+              name: sessionUser?.full_name || '',
+              email: sessionUser?.email || '',
+              contact: sessionUser?.phone || '',
+            },
+            notes: { purpose: 'trip' },
+          });
+          const res = await api.post('/api/payments/razorpay/verify', {
+            purpose: 'trip',
+            trip_draft: tripDraft,
+            ...checkoutRes,
+          });
+          setPaidDone(true);
+          setPayOpen(false);
+          toast.success(`Razorpay Test ticket ${res.ticket.ticket_code} generated!`);
+          onPaySuccess(res.ticket);
+          return;
+        }
+      }
+
+      const res = await api.post('/api/bot/pay-and-ticket', {
+        ...tripDraft,
+        payment_method: method,
       });
       setPaidDone(true);
       setPayOpen(false);
@@ -713,7 +754,9 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
               })}
             </div>
             <p className="text-[10px] text-slate-600">
-              Simulated hackathon payment gateway — <strong>no real money charged</strong>.
+              {rzpEnabled
+                ? 'Razorpay Test Mode — HMAC-SHA256 verified server-side.'
+                : <>Simulated hackathon payment gateway — <strong>no real money charged</strong>.</>}
             </p>
             {payer.authenticated && payer.can_pay ? (
               <div className="flex gap-1.5">
@@ -731,7 +774,9 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
                   className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-[11px] font-extrabold text-white hover:bg-emerald-700 transition disabled:opacity-60"
                 >
                   {paying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  Confirm Pay {formatINR(fare.total_fare, 2)}
+                  {rzpEnabled
+                    ? `Pay ${formatINR(fare.total_fare, 0)} (Razorpay Test Mode)`
+                    : `Confirm Pay ${formatINR(fare.total_fare, 2)}`}
                 </button>
               </div>
             ) : (
@@ -2018,6 +2063,19 @@ export default function TurboBot() {
   const role = user?.role || 'guest';
 
   const [open, setOpen] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState({ razorpay_enabled: false, mode: 'simulated_demo' });
+  const paymentConfigLoadedRef = useRef(false);
+
+  useEffect(() => {
+    if (!open || paymentConfigLoadedRef.current) return;
+    paymentConfigLoadedRef.current = true;
+    api
+      .get('/api/payments/config')
+      .then((cfg) => {
+        if (cfg && typeof cfg.razorpay_enabled === 'boolean') setPaymentConfig(cfg);
+      })
+      .catch(() => {});
+  }, [open]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [listening, setListening] = useState(false);
@@ -2590,6 +2648,7 @@ export default function TurboBot() {
                       <BookingDraftCard
                         draft={msg.booking_draft}
                         user={user}
+                        paymentConfig={paymentConfig}
                         onPaySuccess={handlePaySuccess}
                         onClose={() => setOpen(false)}
                       />
@@ -2853,8 +2912,18 @@ export default function TurboBot() {
                       </div>
                     )}
 
-                    {msg.engine_note && (
-                      <p className="mt-2 text-[9px] text-slate-400 leading-tight">{msg.engine_note}</p>
+                    {(msg.powered_by === 'gemini' || msg.engine_note) && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {msg.powered_by === 'gemini' && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[9px] font-bold text-indigo-700">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            Gemini AI
+                          </span>
+                        )}
+                        {msg.engine_note && (
+                          <p className="text-[9px] text-slate-400 leading-tight">{msg.engine_note}</p>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

@@ -58,6 +58,10 @@ from app.challans import (
     router as challans_router,
     seed_challan_system,
 )
+from app.integrations import (
+    gemini_answer_fallback,
+    router as integrations_router,
+)
 from app.seed import seed_database
 from app.services import (
     calculate_fare,
@@ -3261,12 +3265,24 @@ class BotPayAndTicketRequest(BaseModel):
 
 
 @app.post("/api/bot/message")
-def bot_message(
+async def bot_message(
     payload: BotMessageRequest,
     user: Optional[dict[str, Any]] = Depends(optional_user),
 ):
     with db_session() as conn:
-        return handle_bot_message(conn, payload.message, user)
+        result = handle_bot_message(conn, payload.message, user)
+    if result.get("intent") == "fallback" and config.get_gemini_api_key():
+        role = user["role"] if user else "guest"
+        ai_text = await gemini_answer_fallback(
+            payload.message,
+            role,
+            {"bot_name": "Turbo", "portal": "NammaAuto Shivamogga"},
+        )
+        if ai_text:
+            result["reply"] = ai_text
+            result["engine_note"] = "Powered by Google Gemini (fallback Q&A) + NammaAuto live APIs."
+            result["powered_by"] = "gemini"
+    return result
 
 
 @app.post("/api/bot/pay-and-ticket")
@@ -3490,8 +3506,9 @@ async def bot_pay_and_ticket(
     }
 
 
-# Mount Legally Defensible e-Challan Router BEFORE SPA catch-all
+# Mount Legally Defensible e-Challan & Optional Integrations Routers BEFORE SPA catch-all
 app.include_router(challans_router)
+app.include_router(integrations_router)
 
 # ---------------------------------------------------------------------------
 # WebSocket Real-time Channel

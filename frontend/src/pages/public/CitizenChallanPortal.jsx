@@ -34,6 +34,7 @@ import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { api, buildQuery } from '../../lib/api';
+import { openRazorpayCheckout } from '../../lib/razorpay';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { formatINR, formatDate, formatDateTime, humanizeLabel } from '../../lib/format';
@@ -116,6 +117,7 @@ export default function CitizenChallanPortal() {
   const [payTarget, setPayTarget] = useState(null);
   const [payMethod, setPayMethod] = useState('upi');
   const [paying, setPaying] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState({ razorpay_enabled: false, mode: 'simulated_demo' });
 
   const runSearch = async (termOverride) => {
     const term = String(termOverride !== undefined ? termOverride : query).trim();
@@ -145,6 +147,12 @@ export default function CitizenChallanPortal() {
       .then((res) => setFramework(res))
       .catch(() => {})
       .finally(() => setFrameworkLoading(false));
+    api
+      .get('/api/payments/config')
+      .then((cfg) => {
+        if (cfg && typeof cfg.razorpay_enabled === 'boolean') setPaymentConfig(cfg);
+      })
+      .catch(() => {});
     runSearch('KA-14-D-9045');
   }, []);
 
@@ -223,6 +231,40 @@ export default function CitizenChallanPortal() {
     if (!payTarget) return;
     setPaying(true);
     try {
+      if (paymentConfig.razorpay_enabled) {
+        const order = await api.post('/api/payments/razorpay/create-order', {
+          purpose: 'challan',
+          challan_id: payTarget.id,
+        });
+        if (order?.mode === 'razorpay_test' && order?.order_id) {
+          const checkoutRes = await openRazorpayCheckout({
+            key_id: order.key_id,
+            order_id: order.order_id,
+            amount_paise: order.amount_paise,
+            currency: order.currency || 'INR',
+            name: 'NammaAuto Shivamogga',
+            description: `Compounding e-Challan ${payTarget.challan_number} (Test Mode)`,
+            prefill: {
+              name: user?.full_name || '',
+              email: user?.email || '',
+              contact: user?.phone || '',
+            },
+            notes: { purpose: 'challan', challan_id: String(payTarget.id) },
+          });
+          const verified = await api.post('/api/payments/razorpay/verify', {
+            purpose: 'challan',
+            challan_id: payTarget.id,
+            ...checkoutRes,
+          });
+          toast.success(
+            `Razorpay Test payment verified (${verified?.payment_ref || checkoutRes.razorpay_payment_id}). Status: Paid / Compounded.`
+          );
+          setPayTarget(null);
+          runSearch(query);
+          return;
+        }
+      }
+
       const res = await api.post(`/api/challans/${payTarget.id}/pay`, {
         payment_method: payMethod,
       });
@@ -232,7 +274,7 @@ export default function CitizenChallanPortal() {
       setPayTarget(null);
       runSearch(query);
     } catch (err) {
-      toast.error(err?.message || 'This offence cannot be compounded directly — refer to court.');
+      toast.error(err?.message || 'Payment could not be completed.');
     } finally {
       setPaying(false);
     }
@@ -891,12 +933,16 @@ export default function CitizenChallanPortal() {
         </form>
       </Modal>
 
-      {/* Simulated Pay / Compound Modal */}
+      {/* Pay / Compound Modal */}
       <Modal
         open={Boolean(payTarget)}
         onClose={() => setPayTarget(null)}
         title={`Pay / Compound — ${payTarget?.challan_number || ''}`}
-        subtitle="Simulated demo compounding gateway — no real money is deducted."
+        subtitle={
+          paymentConfig.razorpay_enabled
+            ? 'Razorpay Test Mode checkout — HMAC-SHA256 verified server-side.'
+            : 'Simulated demo compounding gateway — no real money is deducted.'
+        }
         footer={
           <>
             <button type="button" onClick={() => setPayTarget(null)} className="btn-secondary">
@@ -910,7 +956,9 @@ export default function CitizenChallanPortal() {
                 className="btn-emerald"
               >
                 {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                Confirm Simulated Payment {formatINR(payTarget.statutory_fine_amount)}
+                {paymentConfig.razorpay_enabled
+                  ? `Pay ${formatINR(payTarget.statutory_fine_amount)} (Razorpay Test Mode)`
+                  : `Confirm Simulated Payment ${formatINR(payTarget.statutory_fine_amount)}`}
               </button>
             )}
           </>
