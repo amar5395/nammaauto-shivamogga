@@ -1,0 +1,398 @@
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+# Isolate tests on a dedicated temp database & upload dir BEFORE importing app
+_TMP_DIR = tempfile.TemporaryDirectory(prefix="nammaauto_test_")
+os.environ["NAMMAAUTO_DATA_DIR"] = str(Path(_TMP_DIR.name) / "data")
+os.environ["NAMMAAUTO_DB_PATH"] = str(Path(_TMP_DIR.name) / "data" / "test_nammaauto.db")
+os.environ["NAMMAAUTO_UPLOADS_DIR"] = str(Path(_TMP_DIR.name) / "uploads")
+os.environ["NAMMAAUTO_JWT_SECRET"] = "test-secret-key-for-nammaauto-shivamogga-2026"
+
+BACKEND_ROOT = Path(__file__).resolve().parent.parent
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def _login(client: TestClient, email: str, password: str = "Demo@1234") -> dict:
+    resp = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert "access_token" in data
+    return data
+
+
+def _auth_header(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_health_and_reference_data(client: TestClient):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok"
+    assert body["db"] == "sqlite"
+    assert body["stands_count"] == 12
+    assert body["active_fare_version"] >= 3
+
+    stands = client.get("/api/stands")
+    assert stands.status_code == 200
+    assert len(stands.json()) == 12
+
+    landmarks = client.get("/api/stands/landmarks")
+    assert landmarks.status_code == 200
+    names = [x["name"] for x in landmarks.json()]
+    assert any("Kuvempu University" in n for n in names)
+    assert any("City Bus Stand" in n for n in names)
+
+    demo = client.get("/api/auth/demo-accounts")
+    assert demo.status_code == 200
+    assert len(demo.json()["accounts"]) >= 7
+    assert "password_hash" not in demo.text
+
+
+def test_auth_and_rbac(client: TestClient):
+    # Unauthenticated access rejected
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/police/dashboard").status_code == 401
+    assert client.get("/api/admin/users").status_code == 401
+
+    # Passenger login
+    p = _login(client, "passenger@shivamogga.demo")
+    assert p["user"]["role"] == "passenger"
+    me = client.get("/api/auth/me", headers=_auth_header(p["access_token"]))
+    assert me.status_code == 200
+    assert me.json()["user"]["email"] == "passenger@shivamogga.demo"
+
+    # Passenger blocked from police/admin endpoints
+    assert client.get("/api/police/dashboard", headers=_auth_header(p["access_token"])).status_code == 403
+    assert client.get("/api/admin/users", headers=_auth_header(p["access_token"])).status_code == 403
+
+    # Police allowed on police endpoints, blocked on admin user management
+    pol = _login(client, "police@shivamogga.demo")
+    assert client.get("/api/police/dashboard", headers=_auth_header(pol["access_token"])).status_code == 200
+    assert client.get("/api/admin/users", headers=_auth_header(pol["access_token"])).status_code == 403
+
+    # Admin allowed on both
+    adm = _login(client, "admin@shivamogga.demo")
+    assert client.get("/api/admin/users", headers=_auth_header(adm["access_token"])).status_code == 200
+    assert client.get("/api/admin/audit-logs", headers=_auth_header(adm["access_token"])).status_code == 200
+
+    # Wrong password rejected
+    bad = client.post("/api/auth/login", json={"email": "passenger@shivamogga.demo", "password": "wrong"})
+    assert bad.status_code == 401
+
+
+def test_fare_calculation(client: TestClient):
+    # City Bus Stand -> Kuvempu University Shankaraghatta
+    day_resp = client.post(
+        "/api/fares/calculate",
+        json={
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_lat": 13.7336,
+            "drop_lng": 75.6305,
+            "wait_minutes": 4,
+            "luggage_count": 1,
+            "is_night": False,
+        },
+    )
+    assert day_resp.status_code == 200
+    day = day_resp.json()
+    assert day["road_factor"] == pytest.approx(1.28, rel=1e-2)
+    assert day["distance_km"] > day["straight_line_km"]
+    assert day["night_surcharge"] == 0.0
+    assert day["luggage_charge"] > 0
+    assert day["waiting_charge"] > 0
+    assert day["total_fare"] > day["base_fare"]
+
+    night_resp = client.post(
+        "/api/fares/calculate",
+        json={
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_lat": 13.7336,
+            "drop_lng": 75.6305,
+            "wait_minutes": 4,
+            "luggage_count": 1,
+            "is_night": True,
+        },
+    )
+    assert night_resp.status_code == 200
+    night = night_resp.json()
+    assert night["night_surcharge"] > 0
+    assert night["total_fare"] > day["total_fare"]
+
+
+def test_qr_verification_privacy_and_police_details(client: TestClient):
+    # Public QR verify for active driver1 must NOT leak raw phone or licence
+    pub = client.get("/api/verify/NMA-DRV-4821-ACT")
+    assert pub.status_code == 200
+    data = pub.json()
+    assert data["verification_badge"] == "ACTIVE"
+    assert data["verified"] is True
+    assert "9845022201" not in pub.text
+    assert "KA14-2021-004821" not in pub.text
+    assert "****" in data["masked_phone"] or "*" in data["masked_phone"]
+    assert "*" in data["masked_license"]
+
+    # Driver photo endpoint returns PNG image
+    photo = client.get(data["photo_url"])
+    assert photo.status_code == 200
+    assert photo.headers["content-type"].startswith("image/")
+
+    # QR PNG endpoint returns real PNG bytes
+    qr_png = client.get("/api/qr/NMA-DRV-4821-ACT.png")
+    assert qr_png.status_code == 200
+    assert qr_png.headers["content-type"] == "image/png"
+    assert qr_png.content.startswith(b"\x89PNG")
+
+    # Suspended driver4 returns SUSPENDED badge
+    sus = client.get("/api/verify/NMA-DRV-9045-SUS")
+    assert sus.status_code == 200
+    assert sus.json()["verification_badge"] == "SUSPENDED"
+    assert sus.json()["verified"] is False
+
+    # Unknown token returns 404 + UNAUTHORISED badge
+    unk = client.get("/api/verify/FAKE-UNKNOWN-999")
+    assert unk.status_code == 404
+    assert unk.json()["verification_badge"] == "UNAUTHORISED"
+
+    # Police details blocked for passenger, allowed for police
+    p = _login(client, "passenger@shivamogga.demo")
+    assert client.get("/api/verify/NMA-DRV-4821-ACT/details", headers=_auth_header(p["access_token"])).status_code == 403
+
+    pol = _login(client, "police@shivamogga.demo")
+    det = client.get("/api/verify/NMA-DRV-4821-ACT/details", headers=_auth_header(pol["access_token"]))
+    assert det.status_code == 200
+    assert det.json()["driver"]["phone"] == "9845022201"
+    assert det.json()["driver"]["license_number"] == "KA14-2021-004821"
+
+
+def test_full_trip_lifecycle_and_receipt_pdf(client: TestClient):
+    p = _login(client, "passenger@shivamogga.demo")
+    d1 = _login(client, "driver1@shivamogga.demo")
+
+    # 1. Book trip (City Bus Stand -> Kuvempu University)
+    book = client.post(
+        "/api/bookings",
+        headers=_auth_header(p["access_token"]),
+        json={
+            "pickup_name": "City Bus Stand (KSRTC)",
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_name": "Kuvempu University Gate",
+            "drop_lat": 13.7336,
+            "drop_lng": 75.6305,
+            "stand_id": 1,
+            "luggage_count": 1,
+            "is_night": False,
+            "preferred_driver_id": d1["driver"]["id"],
+        },
+    )
+    assert book.status_code == 200, book.text
+    trip = book.json()
+    tid = trip["id"]
+    assert trip["trip_ref"].startswith("SMG-TRIP-")
+    assert trip["status"] == "requested"
+    assert trip["driver_id"] == d1["driver"]["id"]
+
+    # 2. Accept
+    acc = client.post(f"/api/trips/{tid}/accept", headers=_auth_header(d1["access_token"]))
+    assert acc.status_code == 200
+    assert acc.json()["status"] == "accepted"
+
+    # 3. Start
+    st = client.post(f"/api/trips/{tid}/start", headers=_auth_header(d1["access_token"]))
+    assert st.status_code == 200
+    assert st.json()["status"] == "in_progress"
+
+    # 4. Complete with waiting minutes
+    cmp_resp = client.post(
+        f"/api/trips/{tid}/complete",
+        headers=_auth_header(d1["access_token"]),
+        json={"actual_wait_minutes": 5, "notes": "Dropped safely at main gate."},
+    )
+    assert cmp_resp.status_code == 200
+    completed = cmp_resp.json()
+    assert completed["status"] == "completed"
+    assert completed["waiting_charge"] > 0
+    assert completed["final_fare"] > trip["estimated_fare"]
+
+    # 5. Receipt JSON & PDF
+    rcpt = client.get(f"/api/trips/{tid}/receipt", headers=_auth_header(p["access_token"]))
+    assert rcpt.status_code == 200
+    assert rcpt.json()["trip_ref"] == trip["trip_ref"]
+
+    pdf = client.get(f"/api/trips/{tid}/receipt.pdf", headers=_auth_header(p["access_token"]))
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+
+    # 6. Feedback
+    fb = client.post(
+        f"/api/trips/{tid}/feedback",
+        headers=_auth_header(p["access_token"]),
+        json={"rating": 5, "comment": "Very polite and followed standardized fare.", "fare_paid": completed["final_fare"], "overcharged_flag": False},
+    )
+    assert fb.status_code == 200
+    assert fb.json()["rating"] == 5
+
+
+def test_grievance_autocategorizer_and_repeat_offender(client: TestClient):
+    # Preview auto-categorizer
+    cls = client.post(
+        "/api/grievances/classify",
+        json={"description": "Auto driver refused meter and demanded double fare overcharging me at City Bus Stand"},
+    )
+    assert cls.status_code == 200
+    cbody = cls.json()
+    assert cbody["category"] == "overcharging"
+    assert cbody["confidence"] > 0.5
+    assert "officer reviews" in cbody["note"].lower()
+
+    # Submit grievance against driver4 (already has repeat complaints in seed)
+    p = _login(client, "passenger@shivamogga.demo")
+    sub = client.post(
+        "/api/grievances",
+        headers=_auth_header(p["access_token"]),
+        json={
+            "driver_code": "SMG-DR-004",
+            "vehicle_reg_number": "KA-14-D-9045",
+            "description": "Charged extra money and was rude near Gopi Circle.",
+            "charged_amount": 150,
+            "expected_amount": 50,
+            "incident_location": "Gopi Circle",
+        },
+    )
+    assert sub.status_code == 200, sub.text
+    g = sub.json()
+    assert g["complaint_ref"].startswith("SMG-CMP-")
+    assert g["repeat_alert_flag"] is True
+
+    # Public tracking endpoint works without PII leak
+    trk = client.get(f"/api/grievances/track/{g['complaint_ref']}")
+    assert trk.status_code == 200
+    assert trk.json()["status"] == "submitted"
+    assert "reporter_phone" not in trk.json()
+
+    # Dashboard shows repeat offender alert for SMG-DR-004
+    pol = _login(client, "police@shivamogga.demo")
+    dash = client.get("/api/police/dashboard", headers=_auth_header(pol["access_token"]))
+    assert dash.status_code == 200
+    offenders = dash.json()["repeat_offenders"]
+    assert any(o["driver_code"] == "SMG-DR-004" and o["complaint_count"] >= 2 for o in offenders)
+
+
+def test_fare_versioning_preserves_history(client: TestClient):
+    pol = _login(client, "police@shivamogga.demo")
+    before = client.get("/api/fares/history").json()
+    before_count = len(before)
+    old_active_ver = client.get("/api/fares/current").json()["version"]
+
+    pub = client.post(
+        "/api/police/fares",
+        headers=_auth_header(pol["access_token"]),
+        json={
+            "label": "Test Revision Tariff",
+            "minimum_fare": 40.0,
+            "base_distance_km": 1.5,
+            "per_km_rate": 17.5,
+            "night_surcharge_pct": 50.0,
+            "night_start_hour": 22,
+            "night_end_hour": 5,
+            "waiting_per_min": 2.0,
+            "luggage_fee": 10.0,
+            "prepaid_fee": 5.0,
+            "notes": "Automated test fare rule revision.",
+        },
+    )
+    assert pub.status_code == 200, pub.text
+    new_rule = pub.json()
+    assert new_rule["version"] == old_active_ver + 1
+    assert new_rule["is_active"] is True
+
+    after = client.get("/api/fares/history").json()
+    assert len(after) == before_count + 1
+    active_rules = [r for r in after if r["is_active"]]
+    assert len(active_rules) == 1
+    assert active_rules[0]["version"] == new_rule["version"]
+
+
+def test_inspection_violation_audit_and_exports(client: TestClient):
+    pol = _login(client, "police@shivamogga.demo")
+    drivers = client.get("/api/police/drivers", headers=_auth_header(pol["access_token"])).json()
+    d1 = next(d for d in drivers if d["driver_code"] == "SMG-DR-001")
+
+    insp = client.post(
+        "/api/police/inspections",
+        headers=_auth_header(pol["access_token"]),
+        json={
+            "driver_id": d1["id"],
+            "vehicle_id": d1["vehicle_id"],
+            "checklist": {
+                "meter_ok": True,
+                "docs_ok": True,
+                "qr_visible": True,
+                "uniform_ok": True,
+                "vehicle_condition_ok": True,
+                "fare_chart_displayed": True,
+            },
+            "result": "pass",
+            "remarks": "Routine City Bus Stand check passed.",
+        },
+    )
+    assert insp.status_code == 200
+    assert insp.json()["inspection_ref"].startswith("SMG-INSP-")
+
+    vio = client.post(
+        "/api/police/violations",
+        headers=_auth_header(pol["access_token"]),
+        json={
+            "driver_id": d1["id"],
+            "vehicle_id": d1["vehicle_id"],
+            "violation_type": "Advisory Check",
+            "fine_amount": 100.0,
+            "location": "City Bus Stand",
+            "description": "Demo advisory entry for pytest verification.",
+            "enforcement_action": "Advisory",
+            "status": "resolved",
+        },
+    )
+    assert vio.status_code == 200
+    assert vio.json()["violation_ref"].startswith("SMG-VIO-")
+
+    # Audit log contains both actions
+    aud = client.get("/api/admin/audit-logs?limit=20", headers=_auth_header(pol["access_token"]))
+    assert aud.status_code == 200
+    actions = [x["action"] for x in aud.json()["items"]]
+    assert "inspection_recorded" in actions
+    assert "violation_recorded" in actions
+
+    # CSV exports
+    for etype in ("trips", "drivers", "complaints", "violations", "fares"):
+        csv_r = client.get(f"/api/police/reports/export.csv?type={etype}", headers=_auth_header(pol["access_token"]))
+        assert csv_r.status_code == 200
+        assert "text/csv" in csv_r.headers["content-type"]
+        assert len(csv_r.text.splitlines()) >= 2
+
+    # Police PDF report export
+    pdf_r = client.get("/api/police/reports/export.pdf", headers=_auth_header(pol["access_token"]))
+    assert pdf_r.status_code == 200
+    assert pdf_r.headers["content-type"] == "application/pdf"
+    assert pdf_r.content.startswith(b"%PDF")

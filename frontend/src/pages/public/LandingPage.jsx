@@ -1,0 +1,425 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Navigation,
+  QrCode,
+  Calculator,
+  MessageSquareWarning,
+  UserPlus,
+  ShieldCheck,
+  MapPin,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  IndianRupee,
+  BadgeCheck,
+  FileText,
+  Sparkles,
+  LogIn,
+} from 'lucide-react';
+import { BrandLogo } from '../../components/Layout';
+import { useAuth } from '../../lib/auth';
+import { api } from '../../lib/api';
+import { formatINR, getRoleHome } from '../../lib/format';
+
+export default function LandingPage() {
+  const { user } = useAuth();
+  const [fare, setFare] = useState(null);
+  const [standsCount, setStandsCount] = useState(12);
+  const [sampleFare, setSampleFare] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/api/fares/current')
+      .then((d) => {
+        if (active && d) setFare(d);
+      })
+      .catch(() => {});
+
+    api
+      .get('/api/stands')
+      .then((d) => {
+        if (!active) return;
+        const list = Array.isArray(d) ? d : d?.stands || d?.items || [];
+        if (list.length) setStandsCount(list.length);
+      })
+      .catch(() => {});
+
+    api
+      .post('/api/fares/calculate', {
+        pickup_lat: 13.9325,
+        pickup_lng: 75.5681,
+        drop_lat: 13.7336,
+        drop_lng: 75.6305,
+        pickup_name: 'City Bus Stand (KSRTC)',
+        drop_name: 'Kuvempu University Shankaraghatta',
+      })
+      .then((d) => {
+        if (active && d?.total_fare) setSampleFare(d);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const shortcuts = [
+    {
+      title: 'Book Prepaid Auto',
+      desc: 'One-click City Bus Stand → Kuvempu University demo route with instant fare.',
+      to: '/book?preset=cbs-ku',
+      icon: Navigation,
+      accent: 'bg-auto-500 text-navy-950',
+      badge: 'Popular Route',
+    },
+    {
+      title: 'Verify Auto by QR',
+      desc: 'Scan driver ID or vehicle sticker to check ACTIVE / SUSPENDED status live.',
+      to: '/verify',
+      icon: QrCode,
+      accent: 'bg-emerald-600 text-white',
+      badge: 'Zero PII in QR',
+    },
+    {
+      title: 'Standardized Fare Calculator',
+      desc: 'Transparent Traffic Police approved meter chart before you board.',
+      to: '/fare-calculator',
+      icon: Calculator,
+      accent: 'bg-navy-900 text-white',
+    },
+    {
+      title: 'Report Grievance',
+      desc: 'Report overcharging, refusal, or QR mismatch with AI-assisted tagging.',
+      to: '/grievances',
+      icon: MessageSquareWarning,
+      accent: 'bg-red-600 text-white',
+    },
+    {
+      title: 'Register as Driver',
+      desc: 'Digital onboarding for Shivamogga auto drivers with vehicle & permit upload.',
+      to: '/driver-register',
+      icon: UserPlus,
+      accent: 'bg-sky-600 text-white',
+    },
+    {
+      title: 'Traffic Police Portal',
+      desc: 'Command center for approvals, permits, inspections, violations & analytics.',
+      to: user && (user.role === 'police' || user.role === 'admin') ? '/police' : '/login',
+      icon: ShieldCheck,
+      accent: 'bg-slate-800 text-white',
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <Link to="/" className="shrink-0">
+            <BrandLogo />
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            <Link to="/stands" className="hover:text-navy-900 transition">Auto Stands</Link>
+            <Link to="/fare-calculator" className="hover:text-navy-900 transition">Fare Chart</Link>
+            <Link to="/verify" className="hover:text-navy-900 transition">Verify QR</Link>
+            <Link to="/grievances" className="hover:text-navy-900 transition">Grievances</Link>
+          </nav>
+
+          <div className="flex items-center gap-2.5">
+            {user ? (
+              <Link to={getRoleHome(user.role)} className="btn-primary py-2 px-3.5 text-xs sm:text-sm">
+                My Dashboard
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <>
+                <Link to="/register" className="hidden sm:inline-flex btn-secondary py-2 px-3.5 text-xs sm:text-sm">
+                  Register
+                </Link>
+                <Link to="/login" className="btn-primary py-2 px-3.5 text-xs sm:text-sm">
+                  <LogIn className="h-4 w-4" />
+                  Sign In / Demo
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section className="relative overflow-hidden bg-navy-900 text-white">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-15"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 20% 25%, #f59e0b 0%, transparent 45%), radial-gradient(circle at 85% 75%, #059669 0%, transparent 40%)',
+          }}
+        />
+        <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-auto-400/40 bg-auto-500/15 px-3.5 py-1.5 text-xs font-semibold text-auto-200">
+                <Sparkles className="h-3.5 w-3.5 text-auto-400" />
+                Shivamogga Traffic Police • Hackathon Demo Portal (Sample KA-14 Data)
+              </div>
+
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12]">
+                Safe, Verified &amp; Fair <span className="text-auto-400">Prepaid Autos</span> Across Shivamogga
+              </h1>
+
+              <p className="max-w-2xl text-base sm:text-lg text-slate-200 leading-relaxed">
+                Book authorized prepaid auto-rickshaws, scan QR codes to verify drivers and permits before boarding, view Traffic Police approved fares, and file safety grievances in seconds.
+              </p>
+
+              <div className="flex flex-wrap gap-3 pt-1">
+                <Link to="/book?preset=cbs-ku" className="btn-amber px-5 py-3 text-sm sm:text-base">
+                  <Navigation className="h-4 w-4" />
+                  Book: City Bus Stand → Kuvempu Univ.
+                </Link>
+                <Link
+                  to="/verify"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm sm:text-base font-semibold text-white backdrop-blur transition hover:bg-white/20"
+                >
+                  <QrCode className="h-4 w-4 text-auto-300" />
+                  Verify Auto by QR
+                </Link>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs sm:text-sm text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <BadgeCheck className="h-4 w-4 text-emerald-400" />
+                  {standsCount} Authorized Stands
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  QR Privacy Protected
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-auto-400" />
+                  Official Fare Chart
+                </span>
+              </div>
+            </div>
+
+            {/* Live Fare Snapshot Card */}
+            <div className="lg:col-span-5">
+              <div className="rounded-3xl border border-white/15 bg-white text-slate-900 p-6 shadow-2xl">
+                <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-navy-700">
+                      Live Approved Fare Snapshot
+                    </p>
+                    <h2 className="text-lg font-extrabold text-slate-900">
+                      {fare?.label || 'Shivamogga Standard Tariff'}
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                    v{fare?.version || '2026.1'} Active
+                  </span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl bg-slate-50 p-3.5 border border-slate-200/80">
+                    <p className="text-[11px] font-semibold uppercase text-slate-500">Minimum Fare</p>
+                    <p className="mt-1 text-2xl font-extrabold text-navy-900 tabular-nums">
+                      {formatINR(fare?.minimum_fare ?? 35)}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      First {fare?.base_distance_km ?? 1.5} km
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-slate-50 p-3.5 border border-slate-200/80">
+                    <p className="text-[11px] font-semibold uppercase text-slate-500">Per Km Rate</p>
+                    <p className="mt-1 text-2xl font-extrabold text-navy-900 tabular-nums">
+                      {formatINR(fare?.per_km_rate ?? 18)}
+                    </p>
+                    <p className="text-[11px] text-slate-500">After base distance</p>
+                  </div>
+                  <div className="rounded-2xl bg-amber-50/70 p-3 border border-amber-200/70">
+                    <p className="text-[11px] font-semibold uppercase text-amber-800">Night Surcharge</p>
+                    <p className="mt-0.5 text-lg font-extrabold text-amber-900">
+                      +{fare?.night_surcharge_pct ?? 25}%
+                    </p>
+                    <p className="text-[11px] text-amber-800/80">
+                      {fare?.night_start_hour ?? 22}:00 – {fare?.night_end_hour ?? 5}:00
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50/70 p-3 border border-emerald-200/70">
+                    <p className="text-[11px] font-semibold uppercase text-emerald-800">Prepaid Fee</p>
+                    <p className="mt-0.5 text-lg font-extrabold text-emerald-900">
+                      {formatINR(fare?.prepaid_fee ?? 5)}
+                    </p>
+                    <p className="text-[11px] text-emerald-800/80">Digital receipt incl.</p>
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-2xl bg-navy-900 p-4 text-white flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-auto-300 uppercase tracking-wide">
+                      Demo Route Estimate
+                    </p>
+                    <p className="text-sm font-bold truncate">City Bus Stand → Kuvempu Univ.</p>
+                    <p className="text-[11px] text-slate-300">
+                      {sampleFare ? `~${sampleFare.distance_km} km • ~${sampleFare.est_duration_min} min` : 'Road-adjusted estimate'}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-2xl font-black text-auto-400 tabular-nums">
+                      {sampleFare ? formatINR(sampleFare.total_fare) : '—'}
+                    </p>
+                    <Link
+                      to="/book?preset=cbs-ku"
+                      className="text-[11px] font-semibold text-white underline hover:text-auto-300"
+                    >
+                      Book Now →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* One-click Service Shortcuts */}
+      <section className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-auto-600">Citizen Services</p>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-navy-900">
+              Everything in One Unified Portal
+            </h2>
+          </div>
+          <Link to="/stands" className="inline-flex items-center gap-1.5 text-sm font-semibold text-navy-800 hover:underline">
+            <MapPin className="h-4 w-4 text-auto-600" />
+            Explore Shivamogga Auto Stands Map
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {shortcuts.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.title}
+                to={item.to}
+                className="group civic-card flex flex-col justify-between p-5 transition hover:-translate-y-0.5 hover:border-navy-300 hover:shadow-elevated"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-sm ${item.accent}`}>
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    {item.badge && (
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-4 text-base font-bold text-slate-900 group-hover:text-navy-900">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">{item.desc}</p>
+                </div>
+                <div className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-navy-800">
+                  Open Service
+                  <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" />
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3-Step How It Works */}
+      <section className="border-y border-slate-200 bg-white py-12">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">How It Works</p>
+            <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-navy-900">
+              Three Steps to a Verified, Transparent Ride
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {[
+              {
+                step: '01',
+                title: 'Scan & Verify Auto',
+                desc: 'Check the driver’s photo, permit status, and vehicle registration using the QR sticker on the windshield or ID card.',
+                icon: QrCode,
+              },
+              {
+                step: '02',
+                title: 'Know Standardized Fare',
+                desc: 'See the exact Traffic Police approved fare estimate using road-adjusted distance before starting your journey.',
+                icon: IndianRupee,
+              },
+              {
+                step: '03',
+                title: 'Ride & Digital Receipt',
+                desc: 'Complete your trip with a downloadable PDF receipt. Rate your driver or report overcharging anytime.',
+                icon: FileText,
+              },
+            ].map((s) => {
+              const Icon = s.icon;
+              return (
+                <div key={s.step} className="relative rounded-2xl border border-slate-200 bg-slate-50/70 p-6">
+                  <span className="text-4xl font-black text-navy-100 absolute right-5 top-4 select-none">
+                    {s.step}
+                  </span>
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-auto-400">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-4 text-lg font-bold text-slate-900">{s.title}</h3>
+                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">{s.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Strip */}
+      <section className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="rounded-3xl bg-navy-900 px-6 py-8 sm:px-10 sm:py-10 text-white flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-auto-300 uppercase tracking-wider">
+              <Clock className="h-3.5 w-3.5" />
+              Try Demo Accounts Instantly
+            </div>
+            <h2 className="text-2xl font-extrabold">Explore Passenger, Driver, Police &amp; Admin Portals</h2>
+            <p className="text-sm text-slate-300">
+              Use one-click demo logins to test real prepaid booking, live WebSocket dispatch, QR verification, inspections, and compliance PDF reports.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <Link to="/login" className="btn-amber px-5 py-3">
+              Open Demo Login
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              to="/driver-register"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white hover:bg-white/20 transition"
+            >
+              Driver Onboarding
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="mt-auto border-t border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <p className="font-medium text-slate-700">
+            NammaAuto Shivamogga — Integrated Prepaid Auto &amp; Passenger Safety Portal
+          </p>
+          <p>Demo Prototype using fictional sample KA-14 data • Not linked to live Govt. Vahan/Sarathi APIs</p>
+        </div>
+      </footer>
+    </div>
+  );
+}

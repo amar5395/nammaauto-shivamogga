@@ -1,0 +1,402 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Users,
+  ScrollText,
+  Settings,
+  RefreshCw,
+  Search,
+  Save,
+  ShieldCheck,
+} from 'lucide-react';
+import api, { buildQuery } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { useToast } from '../../lib/toast';
+import { formatDateTime, humanizeLabel, ROLE_LABELS } from '../../lib/format';
+import StatusBadge from '../../components/StatusBadge';
+import LoadingSpinner from '../../components/LoadingSpinner';
+import EmptyState from '../../components/EmptyState';
+import Layout from '../../components/Layout';
+
+const TABS = [
+  { id: 'users', label: 'Users & Roles', icon: Users },
+  { id: 'audit', label: 'Audit Trail', icon: ScrollText },
+  { id: 'settings', label: 'System Settings', icon: Settings },
+];
+
+export default function AdminPage() {
+  const { role } = useAuth();
+  const isAdmin = role === 'admin';
+  const toast = useToast();
+  const [activeTab, setActiveTab] = useState(isAdmin ? 'users' : 'audit');
+
+  const [users, setUsers] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [settings, setSettings] = useState([]);
+  const [settingsDraft, setSettingsDraft] = useState({});
+  const [loading, setLoading] = useState(false);
+
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditEntity, setAuditEntity] = useState('all');
+  const [savingKey, setSavingKey] = useState('');
+
+  const loadTab = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (activeTab === 'users') {
+        const res = await api.get('/api/admin/users');
+        setUsers(Array.isArray(res) ? res : res?.users || []);
+      } else if (activeTab === 'audit') {
+        const qs = buildQuery({
+          entity_type: auditEntity,
+          search: auditSearch.trim(),
+          limit: 100,
+        });
+        const res = await api.get(`/api/admin/audit-logs${qs}`);
+        setLogs(Array.isArray(res) ? res : res?.items || res?.logs || res?.audit_logs || []);
+      } else if (activeTab === 'settings') {
+        const res = await api.get('/api/admin/settings');
+        const list = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.settings)
+          ? res.settings
+          : Object.entries(res?.settings || res || {}).map(([key, value]) => ({
+              key,
+              value: typeof value === 'object' ? value?.value : value,
+              description: typeof value === 'object' ? value?.description : '',
+            }));
+        setSettings(list);
+        const draft = {};
+        list.forEach((s) => {
+          draft[s.key] = String(s.value ?? '');
+        });
+        setSettingsDraft(draft);
+      }
+    } catch (err) {
+      toast.error(err.message || `Failed to load ${activeTab}`);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTab, auditEntity, auditSearch, toast]);
+
+  useEffect(() => {
+    loadTab();
+  }, [loadTab]);
+
+  const handleUserUpdate = async (userId, patch) => {
+    try {
+      await api.patch(`/api/admin/users/${userId}`, patch);
+      toast.success('User account updated.');
+      await loadTab();
+    } catch (err) {
+      toast.error(err.message || 'Could not update user');
+    }
+  };
+
+  const handleSaveSetting = async (key) => {
+    setSavingKey(key);
+    try {
+      await api.patch('/api/admin/settings', { settings: { [key]: settingsDraft[key] } });
+      toast.success(`Updated "${humanizeLabel(key)}"`);
+      await loadTab();
+    } catch (err) {
+      toast.error(err.message || 'Failed to update setting');
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const handleSaveAllSettings = async (e) => {
+    e.preventDefault();
+    setSavingKey('__all__');
+    try {
+      await api.patch('/api/admin/settings', { settings: settingsDraft });
+      toast.success('All system settings saved.');
+      await loadTab();
+    } catch (err) {
+      toast.error(err.message || 'Failed to save settings');
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  return (
+    <Layout title="System Administration">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+            System Administration
+          </h1>
+          <p className="text-sm text-slate-500">
+            Manage RBAC user accounts, review immutable compliance audit logs, and configure Shivamogga portal parameters.
+          </p>
+        </div>
+        <button type="button" onClick={loadTab} className="btn-secondary self-start">
+          <RefreshCw className="h-4 w-4" /> Refresh
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="civic-card p-1.5 inline-flex flex-wrap gap-1">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                active
+                  ? 'bg-navy-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tab Content: Users & Roles */}
+      {activeTab === 'users' && (
+        <div className="civic-card overflow-hidden">
+          {!isAdmin ? (
+            <div className="p-6 text-sm text-amber-800 bg-amber-50 flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 shrink-0" />
+              Administrator privileges are required to modify user roles. Switch to the Audit Trail tab to view logs.
+            </div>
+          ) : loading ? (
+            <LoadingSpinner label="Loading user directory…" />
+          ) : users.length === 0 ? (
+            <EmptyState icon={Users} title="No users found" />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">User</th>
+                    <th className="px-4 py-3">Email &amp; Phone</th>
+                    <th className="px-4 py-3">Role (RBAC)</th>
+                    <th className="px-4 py-3">Account Status</th>
+                    <th className="px-5 py-3 text-right">Toggle Active</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {users.map((u) => {
+                    const isActive = Boolean(u.is_active);
+                    return (
+                      <tr key={u.id} className="hover:bg-slate-50">
+                        <td className="px-5 py-3.5">
+                          <div className="font-bold text-slate-900">{u.full_name}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {u.badge_number ? `Badge: ${u.badge_number}` : `ID #${u.id}`}
+                            {u.is_demo ? ' • Demo Account' : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs">
+                          <div className="font-medium text-slate-800">{u.email}</div>
+                          <div className="text-slate-500">{u.phone}</div>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <select
+                            value={u.role}
+                            onChange={(e) => handleUserUpdate(u.id, { role: e.target.value })}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-navy-600 focus:outline-none"
+                          >
+                            {Object.entries(ROLE_LABELS).map(([k, lbl]) => (
+                              <option key={k} value={k}>{lbl}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <StatusBadge status={isActive ? 'active' : 'suspended'} label={isActive ? 'Active' : 'Disabled'} />
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleUserUpdate(u.id, { is_active: !isActive })}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold border transition ${
+                              isActive
+                                ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {isActive ? 'Disable' : 'Enable'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab Content: Audit Trail */}
+      {activeTab === 'audit' && (
+        <div className="space-y-4">
+          <div className="civic-card p-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="relative md:col-span-2">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Search actor name, action, entity ID, or details…"
+                className="input-field pl-10"
+              />
+            </div>
+            <select value={auditEntity} onChange={(e) => setAuditEntity(e.target.value)} className="input-field">
+              <option value="all">All Entities</option>
+              <option value="driver">Driver</option>
+              <option value="vehicle">Vehicle</option>
+              <option value="permit">Permit</option>
+              <option value="fare_rule">Fare Rule</option>
+              <option value="inspection">Inspection</option>
+              <option value="violation">Violation</option>
+              <option value="grievance">Grievance</option>
+              <option value="trip">Trip</option>
+              <option value="user">User</option>
+              <option value="settings">Settings</option>
+            </select>
+          </div>
+
+          <div className="civic-card overflow-hidden">
+            {loading ? (
+              <LoadingSpinner label="Loading immutable audit trail…" />
+            ) : logs.length === 0 ? (
+              <EmptyState icon={ScrollText} title="No audit logs matched" />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-5 py-3">Timestamp</th>
+                      <th className="px-4 py-3">Actor</th>
+                      <th className="px-4 py-3">Action</th>
+                      <th className="px-4 py-3">Entity</th>
+                      <th className="px-5 py-3">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {logs
+                      .filter((l) => {
+                        if (auditEntity !== 'all' && l.entity_type !== auditEntity) return false;
+                        const q = auditSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return [l.actor_name, l.action, l.entity_type, l.entity_id, l.details_json]
+                          .filter(Boolean)
+                          .some((v) => String(v).toLowerCase().includes(q));
+                      })
+                      .map((log) => {
+                        let detailsText = '';
+                        if (log.details && typeof log.details === 'object') {
+                          detailsText = Object.entries(log.details)
+                            .map(([k, v]) => `${k}: ${v}`)
+                            .join(' • ');
+                        } else if (log.details_json) {
+                          try {
+                            const parsed = JSON.parse(log.details_json);
+                            detailsText = Object.entries(parsed)
+                              .map(([k, v]) => `${k}: ${v}`)
+                              .join(' • ');
+                          } catch {
+                            detailsText = String(log.details_json);
+                          }
+                        }
+                        return (
+                          <tr key={log.id} className="hover:bg-slate-50 text-xs">
+                            <td className="px-5 py-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                              {formatDateTime(log.created_at)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-bold text-slate-900">{log.actor_name}</div>
+                              <div className="text-[11px] text-slate-500 uppercase">{log.actor_role}</div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="rounded-md bg-navy-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-navy-900">
+                                {log.action}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-slate-700">
+                              {humanizeLabel(log.entity_type)} {log.entity_id ? `#${log.entity_id}` : ''}
+                            </td>
+                            <td className="px-5 py-3 text-slate-600 max-w-md truncate" title={detailsText}>
+                              {detailsText || '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab Content: System Settings */}
+      {activeTab === 'settings' && (
+        <form onSubmit={handleSaveAllSettings} className="civic-card p-5 space-y-5">
+          {!isAdmin ? (
+            <div className="rounded-xl text-sm text-amber-800 bg-amber-50 p-4 flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 shrink-0" />
+              Only System Administrators can edit global portal settings.
+            </div>
+          ) : loading ? (
+            <LoadingSpinner label="Loading portal configuration…" />
+          ) : (
+            <>
+              <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Configurable Portal Parameters</h2>
+                  <p className="text-xs text-slate-500">
+                    Controls Haversine road tortuosity factor, repeat-offender alerts, permit expiry windows, and public banners.
+                  </p>
+                </div>
+                <button type="submit" disabled={savingKey === '__all__'} className="btn-primary text-xs">
+                  <Save className="h-4 w-4" />
+                  {savingKey === '__all__' ? 'Saving…' : 'Save All'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {settings.map((s) => (
+                  <div key={s.key} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <label className="text-xs font-bold text-navy-900 block">
+                          {humanizeLabel(s.key)}
+                        </label>
+                        <p className="text-[11px] text-slate-500 mt-0.5">{s.description || `Config key: ${s.key}`}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingKey === s.key}
+                        onClick={() => handleSaveSetting(s.key)}
+                        className="rounded-lg border border-navy-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-navy-900 hover:bg-navy-50 shrink-0"
+                      >
+                        {savingKey === s.key ? 'Saving…' : 'Save'}
+                      </button>
+                    </div>
+                    <input
+                      value={settingsDraft[s.key] ?? ''}
+                      onChange={(e) =>
+                        setSettingsDraft((prev) => ({ ...prev, [s.key]: e.target.value }))
+                      }
+                      className="input-field bg-white"
+                    />
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </form>
+      )}
+    </div>
+    </Layout>
+  );
+}
