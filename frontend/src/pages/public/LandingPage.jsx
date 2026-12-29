@@ -16,6 +16,7 @@ import {
   FileText,
   Sparkles,
   LogIn,
+  AlertTriangle,
 } from 'lucide-react';
 import { BrandLogo } from '../../components/Layout';
 import { useAuth } from '../../lib/auth';
@@ -201,6 +202,10 @@ export default function LandingPage() {
                   <ShieldCheck className="h-4 w-4 text-auto-400" />
                   Official Fare Chart
                 </span>
+                <span className="inline-flex items-center gap-1.5 text-amber-200 font-semibold">
+                  <AlertTriangle className="h-4 w-4 text-amber-400" />
+                  Max {fare?.max_distance_km ?? 10} km Limit
+                </span>
               </div>
             </div>
 
@@ -256,25 +261,54 @@ export default function LandingPage() {
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-2xl bg-navy-900 p-4 text-white flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-auto-300 uppercase tracking-wide">
-                      Demo Route Estimate
-                    </p>
-                    <p className="text-sm font-bold truncate">City Bus Stand → Kuvempu Univ.</p>
-                    <p className="text-[11px] text-slate-300">
-                      {sampleFare ? `~${sampleFare.distance_km} km • ~${sampleFare.est_duration_min} min` : 'Road-adjusted estimate'}
-                    </p>
+                {/* 10 km Max Limit & Over-Distance Fine Strip */}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-900">
+                  <span className="inline-flex items-center gap-1.5 font-bold">
+                    <AlertTriangle className="h-3.5 w-3.5 text-red-600 shrink-0" />
+                    Max Limit: {fare?.max_distance_km ?? 10} km
+                  </span>
+                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                    Fine &gt;{fare?.max_distance_km ?? 10} km: {formatINR(fare?.over_distance_fine_amount ?? 500)}
+                  </span>
+                </div>
+
+                <div className="mt-3 rounded-2xl bg-navy-900 p-4 text-white space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-[11px] font-semibold text-auto-300 uppercase tracking-wide">
+                          Demo Route Estimate
+                        </p>
+                        {(sampleFare?.exceeds_max_distance || Number(sampleFare?.distance_km) > (fare?.max_distance_km ?? 10)) && (
+                          <span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-white">
+                            &gt;{sampleFare?.max_distance_km ?? fare?.max_distance_km ?? 10} km Limit • {formatINR(sampleFare?.over_distance_fine ?? fare?.over_distance_fine_amount ?? 500)} Fine
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-bold truncate mt-0.5">City Bus Stand → Kuvempu Univ.</p>
+                      <p className="text-[11px] text-slate-300">
+                        {sampleFare ? `~${sampleFare.distance_km} km • ~${sampleFare.est_duration_min} min` : 'Road-adjusted estimate'}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-2xl font-black text-auto-400 tabular-nums">
+                        {sampleFare ? formatINR(sampleFare.total_fare) : '—'}
+                      </p>
+                      <Link
+                        to="/book?preset=cbs-ku"
+                        className="text-[11px] font-semibold text-white underline hover:text-auto-300"
+                      >
+                        Book Demo →
+                      </Link>
+                    </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-2xl font-black text-auto-400 tabular-nums">
-                      {sampleFare ? formatINR(sampleFare.total_fare) : '—'}
-                    </p>
+                  <div className="flex items-center justify-between border-t border-white/10 pt-2 text-[11px]">
+                    <span className="text-emerald-300 font-semibold">Legal ≤{fare?.max_distance_km ?? 10} km city ride?</span>
                     <Link
-                      to="/book?preset=cbs-ku"
-                      className="text-[11px] font-semibold text-white underline hover:text-auto-300"
+                      to="/book"
+                      className="font-bold text-auto-300 hover:underline"
                     >
-                      Book Now →
+                      City Bus Stand → Railway Station →
                     </Link>
                   </div>
                 </div>

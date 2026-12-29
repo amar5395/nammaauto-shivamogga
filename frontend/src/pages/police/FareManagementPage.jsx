@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   IndianRupee,
   History,
@@ -8,6 +9,8 @@ import {
   Moon,
   Send,
   RefreshCw,
+  AlertTriangle,
+  Settings,
 } from 'lucide-react';
 import api from '../../lib/api';
 import { useToast } from '../../lib/toast';
@@ -170,6 +173,12 @@ export default function FareManagementPage() {
 
   const diff =
     draftPreview && currentPreview ? draftPreview.total - currentPreview.total : 0;
+  const maxDistanceKm = Number(current?.max_distance_km ?? 10);
+  const overDistanceFine = Number(current?.over_distance_fine_amount ?? 500);
+  const previewExceedsLimit = draftPreview ? draftPreview.dist > maxDistanceKm : false;
+  const previewExcessKm = draftPreview
+    ? Math.max(0, Math.round((draftPreview.dist - maxDistanceKm) * 100) / 100)
+    : 0;
 
   return (
     <Layout title="Fare Management">
@@ -228,6 +237,31 @@ export default function FareManagementPage() {
           </div>
         </div>
       )}
+
+      {/* Active Distance Limit & Fine Policy Banner */}
+      <div className="rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 via-amber-50/60 to-white p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between shadow-card">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700 border border-red-200">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-extrabold text-red-950">
+                Max Single-Trip Distance: {maxDistanceKm} km
+              </span>
+              <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                Over-Distance Fine: {formatINR(overDistanceFine)}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-700">
+              Auto-rickshaw trips beyond <strong>{maxDistanceKm} km</strong> are automatically flagged on completion and recorded as a Traffic Police violation.
+            </p>
+          </div>
+        </div>
+        <Link to="/admin" className="btn-secondary text-xs py-2 px-3 shrink-0 self-start sm:self-center">
+          <Settings className="h-3.5 w-3.5" /> Adjust in Settings
+        </Link>
+      </div>
 
       {/* Form + Live Impact Calculator */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -430,8 +464,22 @@ export default function FareManagementPage() {
             <div className="space-y-3 pt-2 border-t border-slate-100">
               <div className="flex justify-between text-xs text-slate-600">
                 <span>Estimated Road Distance (1.28×)</span>
-                <span className="font-bold text-slate-900">{draftPreview.dist} km</span>
+                <span className={`font-bold ${previewExceedsLimit ? 'text-red-700' : 'text-slate-900'}`}>
+                  {draftPreview.dist} km
+                </span>
               </div>
+              {previewExceedsLimit && (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900 space-y-1">
+                  <div className="flex items-center gap-1.5 font-extrabold text-red-800">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Exceeds {maxDistanceKm} km Auto Limit
+                  </div>
+                  <p>
+                    Route is <strong>{previewExcessKm} km</strong> over the {maxDistanceKm} km authorized limit. A{' '}
+                    <strong>{formatINR(overDistanceFine)} Traffic Police fine</strong> is auto-recorded upon completion.
+                  </p>
+                </div>
+              )}
               <div className="flex justify-between text-xs text-slate-600">
                 <span>Current Fare (v{current?.version})</span>
                 <span className="font-bold text-slate-800">{formatINR(currentPreview.total)}</span>

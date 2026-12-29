@@ -23,6 +23,42 @@ const TABS = [
   { id: 'settings', label: 'System Settings', icon: Settings },
 ];
 
+const SETTING_META = {
+  max_auto_distance_km: {
+    label: 'Maximum Auto Trip Distance (km)',
+    hint: 'Trips exceeding this distance trigger an over-distance warning and automatic Traffic Police fine.',
+    inputType: 'number',
+    step: '0.5',
+  },
+  over_distance_fine_amount: {
+    label: 'Over-Distance Fine (₹)',
+    hint: 'Fine automatically logged in the Violations Registry when an auto crosses the max trip distance.',
+    inputType: 'number',
+    step: '50',
+  },
+  road_tortuosity_factor: {
+    label: 'Road Tortuosity Factor',
+    hint: 'Multiplier applied to straight-line Haversine distance to approximate road km.',
+    inputType: 'number',
+    step: '0.01',
+  },
+  avg_speed_kmph: {
+    label: 'Average Auto Speed (km/h)',
+    inputType: 'number',
+    step: '1',
+  },
+  repeat_complaint_threshold: {
+    label: 'Repeat Complaint Alert Threshold',
+    inputType: 'number',
+    step: '1',
+  },
+  permit_warning_days: {
+    label: 'Permit Expiry Warning Window (days)',
+    inputType: 'number',
+    step: '1',
+  },
+};
+
 export default function AdminPage() {
   const { role } = useAuth();
   const isAdmin = role === 'admin';
@@ -364,33 +400,54 @@ export default function AdminPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {settings.map((s) => (
-                  <div key={s.key} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <label className="text-xs font-bold text-navy-900 block">
-                          {humanizeLabel(s.key)}
-                        </label>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{s.description || `Config key: ${s.key}`}</p>
+                {settings.map((s) => {
+                  const meta = SETTING_META[s.key] || {};
+                  const isLimitSetting =
+                    s.key === 'max_auto_distance_km' || s.key === 'over_distance_fine_amount';
+                  return (
+                    <div
+                      key={s.key}
+                      className={`rounded-xl border p-4 space-y-2 ${
+                        isLimitSetting
+                          ? 'border-red-200 bg-red-50/40'
+                          : 'border-slate-200 bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <label className="text-xs font-bold text-navy-900 flex flex-wrap items-center gap-1.5">
+                            <span>{meta.label || humanizeLabel(s.key)}</span>
+                            {isLimitSetting && (
+                              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                                Limit Rule
+                              </span>
+                            )}
+                          </label>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {s.description || meta.hint || `Config key: ${s.key}`}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingKey === s.key}
+                          onClick={() => handleSaveSetting(s.key)}
+                          className="rounded-lg border border-navy-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-navy-900 hover:bg-navy-50 shrink-0"
+                        >
+                          {savingKey === s.key ? 'Saving…' : 'Save'}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        disabled={savingKey === s.key}
-                        onClick={() => handleSaveSetting(s.key)}
-                        className="rounded-lg border border-navy-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-navy-900 hover:bg-navy-50 shrink-0"
-                      >
-                        {savingKey === s.key ? 'Saving…' : 'Save'}
-                      </button>
+                      <input
+                        type={meta.inputType || 'text'}
+                        step={meta.step}
+                        value={settingsDraft[s.key] ?? ''}
+                        onChange={(e) =>
+                          setSettingsDraft((prev) => ({ ...prev, [s.key]: e.target.value }))
+                        }
+                        className="input-field bg-white"
+                      />
                     </div>
-                    <input
-                      value={settingsDraft[s.key] ?? ''}
-                      onChange={(e) =>
-                        setSettingsDraft((prev) => ({ ...prev, [s.key]: e.target.value }))
-                      }
-                      className="input-field bg-white"
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}

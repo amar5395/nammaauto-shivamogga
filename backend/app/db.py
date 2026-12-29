@@ -208,6 +208,9 @@ CREATE TABLE IF NOT EXISTS trips (
     payment_ref TEXT,
     paid_at TEXT,
     ticket_code TEXT,
+    over_limit_flag INTEGER NOT NULL DEFAULT 0,
+    excess_distance_km REAL NOT NULL DEFAULT 0,
+    over_distance_fine REAL NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'requested'
         CHECK(status IN ('requested','accepted','arrived','in_progress','completed','cancelled','rejected')),
     matching_score REAL,
@@ -393,6 +396,9 @@ def init_db() -> None:
             ("payment_ref", "TEXT"),
             ("paid_at", "TEXT"),
             ("ticket_code", "TEXT"),
+            ("over_limit_flag", "INTEGER NOT NULL DEFAULT 0"),
+            ("excess_distance_km", "REAL NOT NULL DEFAULT 0"),
+            ("over_distance_fine", "REAL NOT NULL DEFAULT 0"),
         ]:
             if col_name not in existing_trip_cols:
                 conn.execute(f"ALTER TABLE trips ADD COLUMN {col_name} {col_def}")
@@ -419,6 +425,16 @@ def init_db() -> None:
                 "Days before permit/licence/insurance/FC expiry to surface expiring_soon alerts.",
             ),
             (
+                "max_auto_distance_km",
+                str(config.DEFAULT_MAX_AUTO_DISTANCE_KM),
+                "Maximum authorized single-trip distance (km) for auto-rickshaws in Shivamogga.",
+            ),
+            (
+                "over_distance_fine_amount",
+                str(config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT),
+                "Traffic Police fine (INR) automatically flagged/recorded when an auto exceeds the max distance limit.",
+            ),
+            (
                 "portal_title",
                 "NammaAuto Shivamogga",
                 "Public display title for the prepaid auto and passenger safety portal.",
@@ -437,6 +453,19 @@ def init_db() -> None:
                 """,
                 (key, value, desc, now),
             )
+        # Idempotent backfill for existing seeded trips exceeding the max distance limit
+        max_km = get_setting_float(conn, "max_auto_distance_km", config.DEFAULT_MAX_AUTO_DISTANCE_KM)
+        fine_amt = get_setting_float(conn, "over_distance_fine_amount", config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT)
+        conn.execute(
+            """
+            UPDATE trips
+            SET over_limit_flag = 1,
+                excess_distance_km = ROUND(distance_km - ?, 2),
+                over_distance_fine = ?
+            WHERE distance_km > ? AND over_limit_flag = 0
+            """,
+            (max_km, fine_amt, max_km),
+        )
 
 
 def get_setting(conn: sqlite3.Connection, key: str, default: str = "") -> str:

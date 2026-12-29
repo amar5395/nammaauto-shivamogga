@@ -34,6 +34,7 @@ from app.db import (
     create_notification,
     db_session,
     get_setting,
+    get_setting_float,
     get_setting_int,
     init_db,
     log_audit,
@@ -209,6 +210,10 @@ def _save_upload_file(
 def _enrich_trip(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     t = dict(row)
     t["is_night"] = bool(t.get("is_night"))
+    t["over_limit_flag"] = bool(t.get("over_limit_flag"))
+    t["excess_distance_km"] = round(float(t.get("excess_distance_km") or 0.0), 2)
+    t["over_distance_fine"] = round(float(t.get("over_distance_fine") or 0.0), 2)
+    t["max_distance_km"] = get_setting_float(conn, "max_auto_distance_km", config.DEFAULT_MAX_AUTO_DISTANCE_KM)
     try:
         t["rejected_driver_ids"] = json.loads(t.get("rejected_driver_ids") or "[]")
     except Exception:
@@ -272,6 +277,10 @@ def _build_receipt_dict(trip: dict[str, Any]) -> dict[str, Any]:
         "is_night": trip["is_night"],
         "estimated_fare": trip["estimated_fare"],
         "final_fare": trip["final_fare"],
+        "over_limit_flag": bool(trip.get("over_limit_flag")),
+        "excess_distance_km": round(float(trip.get("excess_distance_km") or 0.0), 2),
+        "over_distance_fine": round(float(trip.get("over_distance_fine") or 0.0), 2),
+        "max_distance_km": trip.get("max_distance_km") or config.DEFAULT_MAX_AUTO_DISTANCE_KM,
         "payment_status": trip.get("payment_status") or ("paid" if trip["status"] != "cancelled" else "voided"),
         "payment_method": trip.get("payment_method"),
         "payment_ref": trip.get("payment_ref"),
@@ -458,6 +467,24 @@ def _compute_analytics_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     ).fetchall()
     demand_hotspots = [dict(r) for r in hotspot_rows]
 
+    max_distance_km = get_setting_float(conn, "max_auto_distance_km", config.DEFAULT_MAX_AUTO_DISTANCE_KM)
+    over_distance_fine_amount = get_setting_float(conn, "over_distance_fine_amount", config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT)
+    od_row = conn.execute(
+        """
+        SELECT COUNT(*) AS cnt, COALESCE(SUM(fine_amount), 0) AS total_fine
+        FROM violations
+        WHERE violation_type LIKE '%Over-Distance%' OR violation_type LIKE '%over-distance%' OR enforcement_action LIKE '%>10 km%'
+        """
+    ).fetchone()
+    over_distance_violations_count = int(od_row["cnt"] or 0)
+    over_distance_fines_total = round(float(od_row["total_fine"] or 0.0), 2)
+    over_limit_trips_count = int(
+        conn.execute(
+            "SELECT COUNT(*) FROM trips WHERE over_limit_flag = 1 OR distance_km > ?",
+            (max_distance_km,),
+        ).fetchone()[0]
+    )
+
     return {
         "kpis": {
             "total_drivers": total_drivers,
@@ -482,6 +509,11 @@ def _compute_analytics_summary(conn: sqlite3.Connection) -> dict[str, Any]:
             "resolution_rate_pct": resolution_rate,
             "expiring_alerts_count": len(alerts["expiring_permits"]),
             "repeat_offenders_count": len(alerts["repeat_offenders"]),
+            "over_distance_violations_count": over_distance_violations_count,
+            "over_distance_fines_total": over_distance_fines_total,
+            "over_limit_trips_count": over_limit_trips_count,
+            "max_distance_km": max_distance_km,
+            "over_distance_fine_amount": over_distance_fine_amount,
         },
         "stand_stats": stand_stats,
         "complaints_by_category": complaints_by_category,
@@ -1431,9 +1463,10 @@ async def create_booking(
                 fare_rule_id, fare_rule_version, base_fare, extra_distance_km,
                 distance_charge, wait_minutes, waiting_charge, luggage_count,
                 luggage_charge, prepaid_fee, night_surcharge, is_night,
-                estimated_fare, final_fare, status, matching_score,
+                estimated_fare, final_fare, over_limit_flag, excess_distance_km,
+                over_distance_fine, status, matching_score,
                 notes, requested_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?, ?)
             """,
             (
                 trip_ref,
@@ -1465,6 +1498,9 @@ async def create_booking(
                 1 if calc["is_night"] else 0,
                 calc["total_fare"],
                 calc["total_fare"],
+                1 if calc["exceeds_max_distance"] else 0,
+                calc["excess_distance_km"],
+                calc["over_distance_fine"],
                 match_score,
                 payload.notes or "",
                 now,
@@ -1475,19 +1511,31 @@ async def create_booking(
         trip_row = conn.execute(f"{TRIP_SELECT_SQL} WHERE t.id = ?", (tid,)).fetchone()
         trip = _enrich_trip(conn, trip_row)
         trip["match_candidates"] = candidates[:5]
+        trip["limit_warning"] = calc["limit_warning"]
         if driver_id:
             drv_u = conn.execute("SELECT user_id FROM drivers WHERE id = ?", (driver_id,)).fetchone()
             if drv_u:
                 create_notification(
                     conn,
                     user_id=drv_u["user_id"],
-                    title=f"New Ride Request: {trip_ref}",
-                    message=f"{payload.pickup_name} → {payload.drop_name} (₹{calc['total_fare']:.0f})",
+                    title=f"New Ride Request: {trip_ref}" + (" (OVER 10 KM!)" if calc["exceeds_max_distance"] else ""),
+                    message=f"{payload.pickup_name} → {payload.drop_name} (₹{calc['total_fare']:.0f})"
+                    + (f" — WARNING: Exceeds {calc['max_distance_km']:.0f} km limit (₹{calc['over_distance_fine']:.0f} fine on completion)." if calc["exceeds_max_distance"] else ""),
                     category="trip",
-                    severity="medium",
+                    severity="high" if calc["exceeds_max_distance"] else "medium",
                     link="/driver/trips",
                 )
-        log_audit(conn, actor=user, action="booking_created", entity_type="trip", entity_id=tid, details={"trip_ref": trip_ref, "matched_driver": driver_id, "fare": calc["total_fare"]})
+        if calc["exceeds_max_distance"]:
+            create_notification(
+                conn,
+                target_role="police",
+                title=f"Over-Limit Booking Flagged: {trip_ref}",
+                message=f"{payload.pickup_name} → {payload.drop_name} ({calc['distance_km']:.2f} km > {calc['max_distance_km']:.0f} km limit; ₹{calc['over_distance_fine']:.0f} fine applies on completion).",
+                category="alert",
+                severity="high",
+                link="/police/violations",
+            )
+        log_audit(conn, actor=user, action="booking_created", entity_type="trip", entity_id=tid, details={"trip_ref": trip_ref, "matched_driver": driver_id, "fare": calc["total_fare"], "over_limit_flag": calc["exceeds_max_distance"]})
 
     await ws_manager.broadcast("booking_created", {"trip_id": tid, "trip_ref": trip_ref, "driver_id": driver_id, "status": "requested", "pickup_name": payload.pickup_name, "drop_name": payload.drop_name, "estimated_fare": calc["total_fare"]})
     return trip
@@ -1728,14 +1776,22 @@ async def complete_trip(
             2,
         )
         notes = payload.notes if payload.notes is not None else trip["notes"]
+        max_km = get_setting_float(conn, "max_auto_distance_km", config.DEFAULT_MAX_AUTO_DISTANCE_KM)
+        fine_amt = get_setting_float(conn, "over_distance_fine_amount", config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT)
+        dist_km = float(trip["distance_km"] or 0.0)
+        exceeds = dist_km > max_km
+        excess_km = round(max(0.0, dist_km - max_km), 2)
+        over_fine = round(fine_amt, 2) if exceeds else 0.0
+
         conn.execute(
             """
             UPDATE trips
             SET status = 'completed', wait_minutes = ?, waiting_charge = ?, night_surcharge = ?,
-                final_fare = ?, notes = ?, completed_at = ?, updated_at = ?
+                final_fare = ?, over_limit_flag = ?, excess_distance_km = ?, over_distance_fine = ?,
+                notes = ?, completed_at = ?, updated_at = ?
             WHERE id = ?
             """,
-            (wait_mins, wait_charge, night_surcharge, final_fare, notes, now, now, trip_id),
+            (wait_mins, wait_charge, night_surcharge, final_fare, 1 if exceeds else 0, excess_km, over_fine, notes, now, now, trip_id),
         )
         create_notification(
             conn,
@@ -1746,9 +1802,90 @@ async def complete_trip(
             severity="low",
             link="/trips",
         )
+
+        auto_violation: Optional[dict[str, Any]] = None
+        if exceeds and trip["driver_id"]:
+            vref = _gen_ref("SMG-VIO")
+            vtype = f"Over-Distance Operation (>{max_km:.0f} km)"
+            loc = f"{trip['pickup_name']} → {trip['drop_name']}"
+            desc = (
+                f"Auto-flagged on trip completion ({trip['trip_ref']}): travelled {dist_km:.2f} km, "
+                f"exceeding the {max_km:.0f} km maximum authorized auto-rickshaw distance limit by {excess_km:.2f} km."
+            )
+            v_cur = conn.execute(
+                """
+                INSERT INTO violations (
+                    violation_ref, driver_id, vehicle_id, officer_id, violation_type,
+                    fine_amount, location, description, enforcement_action,
+                    officer_remarks, status, occurred_at, created_at, updated_at
+                ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+                """,
+                (
+                    vref,
+                    trip["driver_id"],
+                    trip["vehicle_id"],
+                    vtype,
+                    over_fine,
+                    loc,
+                    desc,
+                    f"Auto-flagged (>{max_km:.0f} km limit)",
+                    f"Distance {dist_km:.2f} km (+{excess_km:.2f} km over {max_km:.0f} km limit). Pending officer review/collection.",
+                    now,
+                    now,
+                    now,
+                ),
+            )
+            auto_violation = {
+                "id": int(v_cur.lastrowid),
+                "violation_ref": vref,
+                "violation_type": vtype,
+                "fine_amount": over_fine,
+                "excess_distance_km": excess_km,
+                "max_distance_km": max_km,
+                "status": "open",
+            }
+            drv_u = conn.execute("SELECT user_id FROM drivers WHERE id = ?", (trip["driver_id"],)).fetchone()
+            if drv_u:
+                create_notification(
+                    conn,
+                    user_id=drv_u["user_id"],
+                    title=f"Over-Distance Fine: {vref} (₹{over_fine:.0f})",
+                    message=f"Trip {trip['trip_ref']} ({dist_km:.2f} km) exceeded {max_km:.0f} km limit by {excess_km:.2f} km.",
+                    category="violation",
+                    severity="critical",
+                    link="/driver/trips",
+                )
+            create_notification(
+                conn,
+                target_role="police",
+                title=f"Auto Violation: {vref} (>{max_km:.0f} km)",
+                message=f"{trip['trip_ref']} travelled {dist_km:.2f} km (+{excess_km:.2f} km over limit). Fine ₹{over_fine:.0f} recorded.",
+                category="violation",
+                severity="high",
+                link="/police/violations",
+            )
+            log_audit(
+                conn,
+                actor=user,
+                action="over_distance_violation_auto_recorded",
+                entity_type="violation",
+                entity_id=vref,
+                details={
+                    "trip_ref": trip["trip_ref"],
+                    "distance_km": dist_km,
+                    "max_distance_km": max_km,
+                    "excess_distance_km": excess_km,
+                    "fine_amount": over_fine,
+                },
+            )
+
         row = conn.execute(f"{TRIP_SELECT_SQL} WHERE t.id = ?", (trip_id,)).fetchone()
         out = _enrich_trip(conn, row)
-    await ws_manager.broadcast("trip_updated", {"trip_id": trip_id, "trip_ref": out["trip_ref"], "status": "completed", "final_fare": final_fare})
+        if auto_violation:
+            out["auto_violation"] = auto_violation
+    await ws_manager.broadcast("trip_updated", {"trip_id": trip_id, "trip_ref": out["trip_ref"], "status": "completed", "final_fare": final_fare, "over_limit_flag": exceeds})
+    if auto_violation:
+        await ws_manager.broadcast("violation_recorded", auto_violation)
     return out
 
 
@@ -3164,7 +3301,8 @@ async def bot_pay_and_ticket(
                 fare_rule_id, fare_rule_version, base_fare, extra_distance_km,
                 distance_charge, wait_minutes, waiting_charge, luggage_count,
                 luggage_charge, prepaid_fee, night_surcharge, is_night,
-                estimated_fare, final_fare, payment_status, payment_method,
+                estimated_fare, final_fare, over_limit_flag, excess_distance_km,
+                over_distance_fine, payment_status, payment_method,
                 payment_ref, paid_at, ticket_code, status, matching_score,
                 notes, requested_at, updated_at
             ) VALUES (
@@ -3174,7 +3312,8 @@ async def bot_pay_and_ticket(
                 ?, ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?, ?,
-                ?, ?, 'paid', ?,
+                ?, ?, ?, ?, ?,
+                'paid', ?,
                 ?, ?, ?, 'requested', ?,
                 ?, ?, ?
             )
@@ -3209,12 +3348,15 @@ async def bot_pay_and_ticket(
                 1 if calc["is_night"] else 0,
                 calc["total_fare"],
                 calc["total_fare"],
+                1 if calc["exceeds_max_distance"] else 0,
+                calc["excess_distance_km"],
+                calc["over_distance_fine"],
                 pay_method,
                 payment_ref,
                 now,
                 ticket_code,
                 match_score,
-                payload.notes or "Booked via NammaBot Assistant",
+                payload.notes or "Booked via Turbo Assistant",
                 now,
                 now,
             ),
@@ -3229,12 +3371,22 @@ async def bot_pay_and_ticket(
                 create_notification(
                     conn,
                     user_id=drv_u["user_id"],
-                    title=f"Prepaid Ticket {ticket_code}",
+                    title=f"Prepaid Ticket {ticket_code}" + (" (OVER 10 KM!)" if calc["exceeds_max_distance"] else ""),
                     message=f"PAID ({pay_method.upper()}) • {payload.pickup_name} → {payload.drop_name} (₹{calc['total_fare']:.0f})",
                     category="trip",
-                    severity="medium",
+                    severity="high" if calc["exceeds_max_distance"] else "medium",
                     link="/driver/trips",
                 )
+        if calc["exceeds_max_distance"]:
+            create_notification(
+                conn,
+                target_role="police",
+                title=f"Over-Limit Ticket Flagged: {ticket_code}",
+                message=f"{payload.pickup_name} → {payload.drop_name} ({calc['distance_km']:.2f} km > {calc['max_distance_km']:.0f} km limit; ₹{calc['over_distance_fine']:.0f} fine applies on completion).",
+                category="alert",
+                severity="high",
+                link="/police/violations",
+            )
         create_notification(
             conn,
             user_id=user["id"],
@@ -3302,6 +3454,11 @@ async def bot_pay_and_ticket(
             "prepaid_fee": trip["prepaid_fee"],
             "night_surcharge": trip["night_surcharge"],
             "total_fare": trip["final_fare"],
+            "over_limit_flag": bool(trip.get("over_limit_flag")),
+            "excess_distance_km": trip.get("excess_distance_km", 0.0),
+            "over_distance_fine": trip.get("over_distance_fine", 0.0),
+            "max_distance_km": calc["max_distance_km"],
+            "limit_warning": calc["limit_warning"],
             "driver_name": trip.get("driver_name"),
             "driver_code": trip.get("driver_code"),
             "vehicle_reg_number": trip.get("vehicle_reg_number"),

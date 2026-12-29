@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Download,
   FileSpreadsheet,
@@ -8,6 +9,7 @@ import {
   MapPin,
   ShieldCheck,
   AlertTriangle,
+  ArrowRight,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -133,6 +135,11 @@ export default function ReportsAnalyticsPage() {
   const permitCompliance = kpis.total_vehicles
     ? Math.max(0, Math.round(((Number(kpis.total_vehicles) - expiringAlertsCount) / Number(kpis.total_vehicles)) * 100))
     : Number(kpis.permit_compliance_pct ?? 100);
+  const maxDistanceKm = Number(kpis.max_distance_km ?? 10);
+  const overDistanceFineAmount = Number(kpis.over_distance_fine_amount ?? 500);
+  const overLimitTripsCount = Number(kpis.over_limit_trips_count ?? 0);
+  const overDistanceViolationsCount = Number(kpis.over_distance_violations_count ?? 0);
+  const overDistanceFinesTotal = Number(kpis.over_distance_fines_total ?? 0);
 
   return (
     <Layout title="Reports & Analytics">
@@ -213,6 +220,43 @@ export default function ReportsAnalyticsPage() {
           icon={AlertTriangle}
           tone="sky"
         />
+      </div>
+
+      {/* Over-Distance (>10 km) Compliance Card */}
+      <div className="civic-card border-red-200/80 bg-gradient-to-r from-red-50/90 via-white to-amber-50/50 p-5">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-red-600" />
+              <h2 className="text-base font-extrabold text-slate-900">
+                Over-Distance (&gt;{maxDistanceKm} km) Compliance
+              </h2>
+              <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                {formatINR(overDistanceFineAmount)} Fine Rule
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Tracks trips exceeding Shivamogga&apos;s {maxDistanceKm} km single-trip auto limit and auto-recorded Traffic Police fines.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-xl border border-amber-200 bg-white px-4 py-2.5 text-center min-w-[110px]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">&gt;{maxDistanceKm} km Trips</div>
+              <div className="text-xl font-extrabold text-amber-800 tabular-nums">{overLimitTripsCount}</div>
+            </div>
+            <div className="rounded-xl border border-red-200 bg-white px-4 py-2.5 text-center min-w-[110px]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Violations</div>
+              <div className="text-xl font-extrabold text-red-700 tabular-nums">{overDistanceViolationsCount}</div>
+            </div>
+            <div className="rounded-xl border border-red-200 bg-white px-4 py-2.5 text-center min-w-[125px]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Fines Total</div>
+              <div className="text-xl font-extrabold text-navy-900 tabular-nums">{formatINR(overDistanceFinesTotal)}</div>
+            </div>
+            <Link to="/police/violations" className="btn-danger text-xs py-2.5 px-3.5">
+              Enforcement <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
       </div>
 
       {/* Charts */}

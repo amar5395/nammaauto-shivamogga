@@ -234,7 +234,8 @@ function getRoleChips(role, pathname = '/') {
 
   // Guest & Passenger
   const base = [
-    { label: 'Book Bus Stand → Kuvempu Univ.', message: 'Book an auto from City Bus Stand to Kuvempu University' },
+    { label: 'Bus Stand → Railway (≤10 km)', message: 'Book an auto from City Bus Stand to Railway Station' },
+    { label: 'Bus Stand → KU (>10 km Demo)', message: 'Book an auto from City Bus Stand to Kuvempu University' },
     { label: 'Website Guide', message: 'What is NammaAuto Shivamogga and how does it work?' },
     { label: 'Fare Chart', message: 'Show current fare chart' },
     { label: 'Cancel Active Trip', message: 'Cancel my trip' },
@@ -243,13 +244,13 @@ function getRoleChips(role, pathname = '/') {
     { label: 'My Trips', message: 'Show my recent trips' },
   ];
   if (pathname.startsWith('/verify')) {
-    return [base[5], { label: 'Check Suspended Demo', message: 'Verify NMA-DRV-9045-SUS' }, base[0], base[2], base[4], base[1]];
+    return [base[6], { label: 'Check Suspended Demo', message: 'Verify NMA-DRV-9045-SUS' }, base[0], base[3], base[5], base[2]];
   }
   if (pathname.startsWith('/grievances')) {
-    return [base[4], { label: 'My Complaints', message: 'Show my complaints' }, base[2], base[5], base[6], base[1]];
+    return [base[5], { label: 'My Complaints', message: 'Show my complaints' }, base[3], base[6], base[7], base[2]];
   }
   if (pathname.startsWith('/fare-calculator')) {
-    return [base[2], { label: 'Fare: Railway → McGann', message: 'What is the fare from Railway Station to McGann Hospital?' }, base[0], base[5], base[1]];
+    return [base[3], { label: 'Fare: Railway → McGann', message: 'What is the fare from Railway Station to McGann Hospital?' }, base[0], base[1], base[6], base[2]];
   }
   return base;
 }
@@ -476,6 +477,16 @@ function TicketCard({ ticket, onClose, onDownloadPdf }) {
           </Link>
         </div>
 
+        {(ticket.over_limit_flag || Number(ticket.excess_distance_km) > 0) && (
+          <div className="flex items-start gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-[10px] font-bold text-red-900">
+            <AlertTriangle className="h-3.5 w-3.5 text-red-600 shrink-0 mt-0.5" />
+            <span>
+              &gt;{ticket.max_distance_km ?? 10} km Over-Limit • {formatINR(ticket.over_distance_fine ?? 500)} Fine Warning
+              {Number(ticket.excess_distance_km) > 0 ? ` (+${Number(ticket.excess_distance_km).toFixed(2)} km excess)` : ''}
+            </span>
+          </div>
+        )}
+
         <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
           Simulated demo payment — no real money charged.
         </p>
@@ -560,6 +571,25 @@ function BookingDraftCard({ draft, user, onPaySuccess, onClose }) {
             {draft.is_night ? ' • Night surcharge applied' : ''}
           </p>
         </div>
+
+        {/* 10 km Max Auto Distance Warning Banner */}
+        {(fare.exceeds_max_distance || Number(fare.distance_km) > Number(fare.max_distance_km ?? 10)) && (
+          <div className="flex items-start gap-2 rounded-xl border-2 border-red-300 bg-red-50 px-2.5 py-2 text-[10px] text-red-950">
+            <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 leading-snug">
+              <p className="font-extrabold uppercase tracking-wide text-red-800">
+                Exceeds {fare.max_distance_km ?? 10} km Auto Limit • {formatINR(fare.over_distance_fine ?? 500)} Fine
+              </p>
+              <p className="text-red-900">
+                Distance <strong>{Number(fare.distance_km).toFixed(2)} km</strong> is{' '}
+                <strong>
+                  +{Number(fare.excess_distance_km ?? (Number(fare.distance_km) - Number(fare.max_distance_km ?? 10))).toFixed(2)} km
+                </strong>{' '}
+                beyond the authorized limit. A <strong>{formatINR(fare.over_distance_fine ?? 500)}</strong> Traffic Police violation fine applies automatically on completion.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Respective Passenger Payer Banner */}
         {payer.authenticated && payer.can_pay ? (
@@ -963,6 +993,16 @@ function FareRuleCard({ rule, onBookClick }) {
             <span className="text-[10px] text-slate-500 block">Fees</span>
             <span className="font-bold text-slate-800 block">Prepaid: {formatINR(rule.prepaid_fee)}</span>
             <span className="text-[9px] text-slate-500 block">Wait: {formatINR(rule.waiting_per_min, 1)}/m • Bag: {formatINR(rule.luggage_fee)}</span>
+          </div>
+          <div className="rounded-lg bg-red-50 border border-red-200 p-2">
+            <span className="text-[10px] text-red-800 block">Max Distance</span>
+            <span className="text-sm font-black text-red-900">{rule.max_distance_km ?? 10} km</span>
+            <span className="text-[9px] text-red-700 block">Single-trip limit</span>
+          </div>
+          <div className="rounded-lg bg-red-50 border border-red-200 p-2">
+            <span className="text-[10px] text-red-800 block">Fine &gt;{rule.max_distance_km ?? 10} km</span>
+            <span className="text-sm font-black text-red-900">{formatINR(rule.over_distance_fine_amount ?? 500)}</span>
+            <span className="text-[9px] text-red-700 block">Auto-flagged penalty</span>
           </div>
         </div>
         <button type="button" onClick={onBookClick} className="btn-amber w-full py-1.5 text-[11px] font-bold">

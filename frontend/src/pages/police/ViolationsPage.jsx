@@ -17,6 +17,7 @@ import EmptyState from '../../components/EmptyState';
 import Layout from '../../components/Layout';
 
 const VIOLATION_TYPES = [
+  { value: 'Over-Distance Operation (>10 km)', label: 'Over-Distance Operation (>10 km) — Auto Limit Fine' },
   { value: 'overcharging', label: 'Overcharging Passenger' },
   { value: 'unauthorised_operation', label: 'Unauthorised Operation / Fake QR' },
   { value: 'permit_breach', label: 'Permit / Expiry Breach' },
@@ -28,6 +29,11 @@ const VIOLATION_TYPES = [
 
 const STATUS_OPTIONS = ['open', 'paid', 'contested', 'resolved', 'dismissed'];
 
+function isOverDistanceViolation(v) {
+  const hay = `${v?.violation_type || ''} ${v?.enforcement_action || ''} ${v?.description || ''}`;
+  return /over[- ]?distance|>\s*10\s*km|10\s*km\s*limit/i.test(hay);
+}
+
 export default function ViolationsPage() {
   const toast = useToast();
   const [violations, setViolations] = useState([]);
@@ -36,12 +42,13 @@ export default function ViolationsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [policy, setPolicy] = useState({ max_distance_km: 10, over_distance_fine_amount: 500 });
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     driver_id: '',
     vehicle_id: '',
-    violation_type: 'overcharging',
+    violation_type: 'Over-Distance Operation (>10 km)',
     fine_amount: 500,
     location: 'City Bus Stand, Shivamogga',
     description: '',
@@ -59,12 +66,19 @@ export default function ViolationsPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [vRes, dRes] = await Promise.all([
+      const [vRes, dRes, fRes] = await Promise.all([
         api.get('/api/police/violations'),
         api.get('/api/police/drivers').catch(() => []),
+        api.get('/api/fares/current').catch(() => null),
       ]);
       setViolations(Array.isArray(vRes) ? vRes : vRes?.violations || []);
       setDrivers(Array.isArray(dRes) ? dRes : dRes?.drivers || []);
+      if (fRes) {
+        setPolicy({
+          max_distance_km: Number(fRes.max_distance_km ?? 10),
+          over_distance_fine_amount: Number(fRes.over_distance_fine_amount ?? 500),
+        });
+      }
     } catch (err) {
       toast.error(err.message || 'Failed to load violations registry');
     } finally {
@@ -152,8 +166,19 @@ export default function ViolationsPage() {
       .some((x) => String(x).toLowerCase().includes(q));
   });
 
+  const handleViolationTypeChange = (nextType) => {
+    const isOver = /over[- ]?distance|10\s*km/i.test(nextType);
+    setCreateForm((prev) => ({
+      ...prev,
+      violation_type: nextType,
+      fine_amount: isOver ? policy.over_distance_fine_amount : prev.fine_amount,
+      enforcement_action: isOver ? `Auto-flagged (>${policy.max_distance_km} km limit)` : 'Challan Issued',
+    }));
+  };
+
   const totalFines = violations.reduce((acc, v) => acc + Number(v.fine_amount || 0), 0);
-  const openCount = violations.filter((v) => v.status === 'open').length;
+  const openCount = violations.filter((v) => v.status === 'open' || v.status === 'pending').length;
+  const overDistanceCount = violations.filter(isOverDistanceViolation).length;
 
   return (
     <Layout title="Violations & Enforcement">
@@ -164,7 +189,7 @@ export default function ViolationsPage() {
             Violation &amp; Enforcement Registry
           </h1>
           <p className="text-sm text-slate-500">
-            Log challans, overcharging penalties, permit breaches, and track repeat offenders ({openCount} open • {formatINR(totalFines)} total fines).
+            Log challans, overcharging penalties, permit breaches, and &gt;{policy.max_distance_km} km violations ({openCount} open/pending • {overDistanceCount} over-distance • {formatINR(totalFines)} total fines).
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -177,11 +202,11 @@ export default function ViolationsPage() {
               setCreateForm({
                 driver_id: '',
                 vehicle_id: '',
-                violation_type: 'overcharging',
-                fine_amount: 500,
+                violation_type: 'Over-Distance Operation (>10 km)',
+                fine_amount: policy.over_distance_fine_amount,
                 location: 'City Bus Stand, Shivamogga',
                 description: '',
-                enforcement_action: 'Challan Issued',
+                enforcement_action: `Challan Issued (>${policy.max_distance_km} km limit)`,
                 officer_remarks: '',
                 status: 'open',
               });
@@ -247,8 +272,10 @@ export default function ViolationsPage() {
                 {filtered.map((v) => {
                   const repeatCount = driverViolationCounts[String(v.driver_id)] || 0;
                   const isRepeat = repeatCount >= 2;
+                  const isOverDist = isOverDistanceViolation(v);
+                  const isAutoFlagged = /auto-flagged/i.test(v.enforcement_action || '');
                   return (
-                    <tr key={v.id} className={isRepeat ? 'bg-red-50/30 hover:bg-red-50/60' : 'hover:bg-slate-50'}>
+                    <tr key={v.id} className={isOverDist || isRepeat ? 'bg-red-50/35 hover:bg-red-50/65' : 'hover:bg-slate-50'}>
                       <td className="px-5 py-3.5">
                         <div className="font-mono text-xs font-bold text-navy-900">{v.violation_ref}</div>
                         <div className="text-[11px] text-slate-500">{formatDateTime(v.occurred_at || v.created_at)}</div>
@@ -265,7 +292,19 @@ export default function ViolationsPage() {
                         <div className="font-mono text-xs text-slate-500">{v.vehicle_reg_number || '—'}</div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-800">{humanizeLabel(v.violation_type)}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-800">{humanizeLabel(v.violation_type)}</span>
+                          {isOverDist && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                              &gt;{policy.max_distance_km} km Limit
+                            </span>
+                          )}
+                          {isAutoFlagged && (
+                            <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 border border-amber-200">
+                              Auto-Flagged
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-slate-500">{v.location || 'Shivamogga'} • {v.enforcement_action}</div>
                       </td>
                       <td className="px-4 py-3.5 text-right font-bold text-red-700 tabular-nums">
@@ -321,7 +360,7 @@ export default function ViolationsPage() {
               <label className="label-text">Violation Type *</label>
               <select
                 value={createForm.violation_type}
-                onChange={(e) => setCreateForm({ ...createForm, violation_type: e.target.value })}
+                onChange={(e) => handleViolationTypeChange(e.target.value)}
                 className="input-field"
               >
                 {VIOLATION_TYPES.map((t) => (
@@ -339,6 +378,11 @@ export default function ViolationsPage() {
                 onChange={(e) => setCreateForm({ ...createForm, fine_amount: e.target.value })}
                 className="input-field"
               />
+              {/over[- ]?distance|10\s*km/i.test(createForm.violation_type) && (
+                <p className="mt-1 text-[11px] font-semibold text-red-700">
+                  Auto-filled from active {policy.max_distance_km} km limit rule ({formatINR(policy.over_distance_fine_amount)}).
+                </p>
+              )}
             </div>
             <div>
               <label className="label-text">Enforcement Action</label>

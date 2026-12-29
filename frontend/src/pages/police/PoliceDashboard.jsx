@@ -143,6 +143,11 @@ export default function PoliceDashboard() {
     totals.pending_complaints ?? totals.open_grievances ?? totals.pending_grievances ?? 0;
   const resolvedComplaints =
     totals.resolved_complaints ?? totals.resolved_grievances ?? 0;
+  const maxDistanceKm = Number(totals.max_distance_km ?? 10);
+  const overDistanceFineAmount = Number(totals.over_distance_fine_amount ?? 500);
+  const overDistanceViolationsCount = Number(totals.over_distance_violations_count ?? 0);
+  const overDistanceFinesTotal = Number(totals.over_distance_fines_total ?? 0);
+  const overLimitTripsCount = Number(totals.over_limit_trips_count ?? 0);
 
   const expiringAlerts = data?.expiring_permits || data?.expiring_alerts || [];
   const repeatOffenders = data?.repeat_offenders || [];
@@ -284,6 +289,51 @@ export default function PoliceDashboard() {
           tone={pendingComplaints > 0 ? 'red' : 'slate'}
           onClick={() => navigate('/police/grievances')}
         />
+      </div>
+
+      {/* 10 km Distance Limit & Over-Distance Enforcement Banner */}
+      <div className="rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 via-amber-50/70 to-white p-4 sm:p-5 shadow-card">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-100 text-red-700">
+              <FileWarning className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-extrabold text-red-950">
+                  Over-Distance Enforcement (&gt;{maxDistanceKm} km Auto Limit)
+                </h2>
+                <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  {formatINR(overDistanceFineAmount)} Fine Rule
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-700">
+                Single trips exceeding <strong>{maxDistanceKm} km</strong> are auto-flagged on completion and logged as a Traffic Police violation.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-xl border border-red-200/80 bg-white px-3.5 py-2 text-center">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Violations</div>
+              <div className="text-lg font-extrabold text-red-700 tabular-nums">{overDistanceViolationsCount}</div>
+            </div>
+            <div className="rounded-xl border border-amber-200/80 bg-white px-3.5 py-2 text-center">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">&gt;{maxDistanceKm} km Trips</div>
+              <div className="text-lg font-extrabold text-amber-800 tabular-nums">{overLimitTripsCount}</div>
+            </div>
+            <div className="rounded-xl border border-red-200/80 bg-white px-3.5 py-2 text-center">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Fines Logged</div>
+              <div className="text-lg font-extrabold text-navy-900 tabular-nums">{formatINR(overDistanceFinesTotal)}</div>
+            </div>
+            <Link
+              to="/police/violations"
+              className="btn-danger text-xs py-2.5 px-3.5 shrink-0"
+            >
+              View Violations <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
       </div>
 
       {/* Alerts Row: Expiring Permits + Repeat Offenders */}

@@ -230,12 +230,20 @@ export default function PassengerDashboard() {
         {activeTrip && (
           <section className="civic-card overflow-hidden border-2 border-auto-400">
             <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border-b border-amber-200 px-5 py-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
                 <p className="text-sm font-extrabold text-navy-900">Active Trip Tracker</p>
                 <span className="rounded-lg bg-white px-2 py-0.5 font-mono text-xs font-bold text-navy-900 border border-amber-200">
                   {activeTrip.trip_ref}
                 </span>
+                {(activeTrip.over_limit_flag ||
+                  Number(activeTrip.distance_km || 0) > Number(activeTrip.max_distance_km ?? 10)) && (
+                  <span className="rounded-full bg-red-100 border border-red-300 px-2 py-0.5 text-[10px] font-extrabold text-red-800 inline-flex items-center gap-1">
+                    <AlertTriangle className="h-3 w-3" />
+                    &gt;{activeTrip.max_distance_km ?? 10} km •{' '}
+                    {formatINR(activeTrip.over_distance_fine || 500)} Fine
+                  </span>
+                )}
               </div>
               <StatusBadge status={activeTrip.status} />
             </div>
@@ -493,6 +501,14 @@ export default function PassengerDashboard() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-bold text-navy-900">{trip.trip_ref}</span>
                         <StatusBadge status={trip.status} />
+                        {(trip.over_limit_flag ||
+                          Number(trip.distance_km || 0) > Number(trip.max_distance_km ?? 10)) && (
+                          <span className="rounded-full bg-red-100 border border-red-300 px-2 py-0.5 text-[10px] font-extrabold text-red-800 inline-flex items-center gap-1">
+                            <AlertTriangle className="h-3 w-3" />
+                            &gt;{trip.max_distance_km ?? 10} km •{' '}
+                            {formatINR(trip.over_distance_fine || 500)} Fine
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 text-sm font-semibold text-slate-900 truncate">
                         {trip.pickup_name} → {trip.drop_name}

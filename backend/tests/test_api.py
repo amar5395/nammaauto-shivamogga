@@ -729,3 +729,126 @@ def test_turbo_knowledge_and_admin_tasks(client: TestClient):
     assert "Manage Users" in qa_labels
     assert "System Settings" in qa_labels
     client.cookies.clear()
+
+
+def test_10km_limit_and_auto_violation_fine(client: TestClient):
+    # 1. /api/fares/current exposes limit & fine
+    cur = client.get("/api/fares/current")
+    assert cur.status_code == 200
+    assert cur.json()["max_distance_km"] == pytest.approx(10.0)
+    assert cur.json()["over_distance_fine_amount"] == pytest.approx(500.0)
+
+    # 2. <=10 km fare calc (City Bus Stand -> Railway Station)
+    short = client.post(
+        "/api/fares/calculate",
+        json={
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_lat": 13.9316,
+            "drop_lng": 75.5768,
+            "is_night": False,
+        },
+    )
+    assert short.status_code == 200
+    sb = short.json()
+    assert sb["distance_km"] <= 10.0
+    assert sb["exceeds_max_distance"] is False
+    assert sb["excess_distance_km"] == 0.0
+    assert sb["over_distance_fine"] == 0.0
+    assert sb["limit_warning"] is None
+
+    # 3. >10 km fare calc (City Bus Stand -> Kuvempu University)
+    long_r = client.post(
+        "/api/fares/calculate",
+        json={
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_lat": 13.7336,
+            "drop_lng": 75.6305,
+            "is_night": False,
+        },
+    )
+    assert long_r.status_code == 200
+    lb = long_r.json()
+    assert lb["distance_km"] > 10.0
+    assert lb["exceeds_max_distance"] is True
+    assert lb["excess_distance_km"] > 0
+    assert lb["over_distance_fine"] == pytest.approx(500.0)
+    assert "10" in lb["limit_warning"] and "500" in lb["limit_warning"]
+
+    # 4. Turbo answers max distance question & warns on >10 km booking
+    t_ask = client.post("/api/bot/message", json={"message": "What is the maximum distance an auto can go?"})
+    assert t_ask.status_code == 200
+    assert t_ask.json()["bot_name"] == "Turbo"
+    assert t_ask.json()["intent"] == "site_guide"
+    assert t_ask.json()["knowledge_card"]["topic"] == "distance_limit"
+
+    t_fc = client.post("/api/bot/message", json={"message": "Show current fare chart"})
+    assert t_fc.json()["fare_rule_card"]["max_distance_km"] == pytest.approx(10.0)
+    assert t_fc.json()["fare_rule_card"]["over_distance_fine_amount"] == pytest.approx(500.0)
+
+    t_bk = client.post("/api/bot/message", json={"message": "Book from City Bus Stand to Kuvempu University"})
+    assert "500" in t_bk.json()["reply"] and "10" in t_bk.json()["reply"]
+    assert t_bk.json()["booking_draft"]["fare"]["exceeds_max_distance"] is True
+    assert any("10 km" in q["label"] for q in t_bk.json()["quick_actions"])
+
+    # 5. Completing a >10 km trip auto-creates a ₹500 violation + audit log
+    pax = _login(client, "passenger@shivamogga.demo")
+    d1 = _login(client, "driver1@shivamogga.demo")
+    bk = client.post(
+        "/api/bookings",
+        headers=_auth_header(pax["access_token"]),
+        json={
+            "pickup_name": "City Bus Stand (KSRTC)",
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_name": "Kuvempu University Gate",
+            "drop_lat": 13.7336,
+            "drop_lng": 75.6305,
+            "stand_id": 1,
+            "preferred_driver_id": d1["driver"]["id"],
+            "is_night": False,
+        },
+    )
+    assert bk.status_code == 200
+    tid = bk.json()["id"]
+    assert bk.json()["over_limit_flag"] is True
+    assert bk.json()["over_distance_fine"] == pytest.approx(500.0)
+    assert bk.json()["limit_warning"] is not None
+
+    assert client.post(f"/api/trips/{tid}/accept", headers=_auth_header(d1["access_token"])).status_code == 200
+    assert client.post(f"/api/trips/{tid}/start", headers=_auth_header(d1["access_token"])).status_code == 200
+    done = client.post(f"/api/trips/{tid}/complete", headers=_auth_header(d1["access_token"]), json={})
+    assert done.status_code == 200
+    done_body = done.json()
+    assert done_body["over_limit_flag"] is True
+    assert done_body["auto_violation"]["fine_amount"] == pytest.approx(500.0)
+    assert done_body["auto_violation"]["violation_type"] == "Over-Distance Operation (>10 km)"
+    assert done_body["auto_violation"]["status"] == "open"
+
+    # Receipt JSON & PDF include over-distance warning
+    rcpt = client.get(f"/api/trips/{tid}/receipt", headers=_auth_header(pax["access_token"]))
+    assert rcpt.json()["over_limit_flag"] is True
+    assert rcpt.json()["over_distance_fine"] == pytest.approx(500.0)
+    pdf = client.get(f"/api/trips/{tid}/receipt.pdf", headers=_auth_header(pax["access_token"]))
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+    # Police dashboard KPIs, violations & audit log updated; Admin settings expose both keys
+    client.cookies.clear()
+    adm = _login(client, "admin@shivamogga.demo")
+    ah = _auth_header(adm["access_token"])
+    dash = client.get("/api/police/dashboard", headers=ah)
+    kpis = dash.json()["kpis"]
+    assert kpis["over_distance_violations_count"] >= 1
+    assert kpis["over_distance_fines_total"] >= 500.0
+    assert kpis["over_limit_trips_count"] >= 1
+    assert kpis["max_distance_km"] == pytest.approx(10.0)
+    assert kpis["over_distance_fine_amount"] == pytest.approx(500.0)
+
+    aud = client.get("/api/admin/audit-logs?limit=20", headers=ah)
+    assert any(x["action"] == "over_distance_violation_auto_recorded" for x in aud.json()["items"])
+
+    settings = client.get("/api/admin/settings", headers=ah).json()
+    assert settings["max_auto_distance_km"]["value"] == "10.0"
+    assert settings["over_distance_fine_amount"]["value"] == "500.0"
+    client.cookies.clear()

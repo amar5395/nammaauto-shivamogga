@@ -38,6 +38,7 @@ export default function AutoBooking() {
 
   const [stands, setStands] = useState([]);
   const [landmarks, setLandmarks] = useState([]);
+  const [fareRule, setFareRule] = useState(null);
   const [loadingInit, setLoadingInit] = useState(true);
 
   // Form state
@@ -117,9 +118,10 @@ export default function AutoBooking() {
     let active = true;
     const load = async () => {
       try {
-        const [standsRes, landmarksRes] = await Promise.allSettled([
+        const [standsRes, landmarksRes, fareRuleRes] = await Promise.allSettled([
           api.get('/api/stands'),
           api.get('/api/stands/landmarks'),
+          api.get('/api/fares/current'),
         ]);
         if (!active) return;
         const sList =
@@ -136,6 +138,9 @@ export default function AutoBooking() {
             : [];
         setStands(sList);
         setLandmarks(lList);
+        if (fareRuleRes.status === 'fulfilled' && fareRuleRes.value) {
+          setFareRule(fareRuleRes.value);
+        }
       } finally {
         if (active) setLoadingInit(false);
       }
@@ -177,12 +182,23 @@ export default function AutoBooking() {
     }
   }, [locationOptions, pickupKey, dropKey, searchParams, findOptionByKeyword]);
 
+  const maxDistanceKm = Number(fareRule?.max_distance_km ?? 10);
+  const fineAmount = Number(fareRule?.over_distance_fine_amount ?? 500);
+
   const applyCbsKuvempuPreset = () => {
     const cbs = findOptionByKeyword('city bus stand');
     const ku = findOptionByKeyword('kuvempu');
     if (cbs) setPickupKey(cbs.key);
     if (ku) setDropKey(ku.key);
-    toast.success('Preset applied: City Bus Stand → Kuvempu University');
+    toast.warning(`Demo >${maxDistanceKm} km route selected — ₹${fineAmount} over-distance fine applies.`);
+  };
+
+  const applyCbsRailwayPreset = () => {
+    const cbs = findOptionByKeyword('city bus stand');
+    const rly = findOptionByKeyword('railway station');
+    if (cbs) setPickupKey(cbs.key);
+    if (rly) setDropKey(rly.key);
+    toast.success(`Legal ≤${maxDistanceKm} km preset applied: City Bus Stand → Railway Station`);
   };
 
   const swapPoints = () => {
@@ -308,10 +324,35 @@ export default function AutoBooking() {
       confirmedTrip.driver?.qr_token ||
       confirmedTrip.vehicle?.qr_token;
     const driverCode = confirmedTrip.driver_code || confirmedTrip.driver?.driver_code;
+    const confirmedMaxKm = Number(confirmedTrip.max_distance_km ?? maxDistanceKm);
+    const confirmedFine = Number(confirmedTrip.over_distance_fine ?? fineAmount);
+    const confirmedOverLimit =
+      Boolean(confirmedTrip.over_limit_flag) || Number(confirmedTrip.distance_km || 0) > confirmedMaxKm;
+    const confirmedExcess =
+      Number(confirmedTrip.excess_distance_km) > 0
+        ? Number(confirmedTrip.excess_distance_km)
+        : Math.max(0, Number(confirmedTrip.distance_km || 0) - confirmedMaxKm);
 
     return (
       <Layout title="Booking Confirmed">
         <div className="mx-auto max-w-4xl space-y-6">
+          {/* Over-Distance Warning Banner on Confirmed Booking */}
+          {confirmedOverLimit && (
+            <div className="rounded-2xl border-2 border-red-300 bg-red-50 px-5 py-4 flex items-start gap-3 text-red-900 shadow-sm">
+              <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm space-y-0.5">
+                <p className="font-extrabold">
+                  Over-Distance Permit Warning: Exceeds {confirmedMaxKm} km Auto Limit
+                </p>
+                <p className="text-red-800">
+                  This trip is <strong>{Number(confirmedTrip.distance_km).toFixed(2)} km</strong>{' '}
+                  ({confirmedExcess.toFixed(2)} km over limit). A Traffic Police fine of{' '}
+                  <strong>{formatINR(confirmedFine)}</strong> is applicable upon trip completion.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Success Header */}
           <div className="civic-card overflow-hidden border-2 border-emerald-500">
             <div className="bg-emerald-600 px-6 py-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -471,11 +512,23 @@ export default function AutoBooking() {
     );
   }
 
+  const estMaxKm = Number(fareEstimate?.max_distance_km ?? maxDistanceKm);
+  const estFineAmt = Number(fareEstimate?.over_distance_fine ?? fineAmount);
+  const estExceedsLimit = Boolean(
+    fareEstimate &&
+      (fareEstimate.exceeds_max_distance || Number(fareEstimate.distance_km || 0) > estMaxKm)
+  );
+  const estExcessKm = fareEstimate
+    ? Number(fareEstimate.excess_distance_km) > 0
+      ? Number(fareEstimate.excess_distance_km)
+      : Math.max(0, Number(fareEstimate.distance_km || 0) - estMaxKm)
+    : 0;
+
   return (
     <Layout title="Book Prepaid Auto">
       <div className="space-y-6">
-        {/* Header + 1-click preset */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        {/* Header + 1-click presets */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-auto-600">
               Standardized Tariff Booking
@@ -489,14 +542,39 @@ export default function AutoBooking() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={applyCbsKuvempuPreset}
-            className="btn-amber shrink-0"
-          >
-            <Sparkles className="h-4 w-4" />
-            1-Click: {CITY_BUS_STAND.name} → {KUVEMPU_UNIVERSITY.name}
-          </button>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={applyCbsRailwayPreset}
+              className="btn-emerald text-xs sm:text-sm"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              City Bus Stand → Railway Station (≤{maxDistanceKm} km)
+            </button>
+            <button
+              type="button"
+              onClick={applyCbsKuvempuPreset}
+              className="btn-amber text-xs sm:text-sm"
+            >
+              <Sparkles className="h-4 w-4" />
+              {CITY_BUS_STAND.name} → {KUVEMPU_UNIVERSITY.name} (&gt;{maxDistanceKm} km Fine Demo)
+            </button>
+          </div>
+        </div>
+
+        {/* 10 km Max Limit & ₹500 Fine Info Bar */}
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="h-4 w-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>Shivamogga Auto Permit Rule:</strong> Maximum single-trip distance is{' '}
+              <strong>{maxDistanceKm} km</strong>. Exceeding this limit triggers an automatic{' '}
+              <strong className="text-red-700">{formatINR(fineAmount)} Traffic Police fine</strong>.
+            </span>
+          </div>
+          <span className="rounded-full bg-white border border-amber-300 px-2.5 py-0.5 font-bold text-amber-900">
+            Max {maxDistanceKm} km • Fine {formatINR(fineAmount)}
+          </span>
         </div>
 
         {/* Stepper Guide */}
@@ -691,6 +769,22 @@ export default function AutoBooking() {
                       </p>
                     </div>
                   </div>
+
+                  {estExceedsLimit && (
+                    <div className="rounded-xl border-2 border-red-300 bg-red-50 p-3 text-red-900 space-y-1">
+                      <p className="flex items-center gap-1.5 font-extrabold text-xs">
+                        <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+                        OVER-DISTANCE WARNING (&gt;{estMaxKm} km Limit)
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-red-800">
+                        This route exceeds the <strong>{estMaxKm} km</strong> auto-rickshaw limit
+                        by <strong>{estExcessKm.toFixed(2)} km</strong>. A{' '}
+                        <strong>{formatINR(estFineAmt || fineAmount)} Traffic Police fine</strong>{' '}
+                        applies if an auto crosses {estMaxKm} km. Consider booking a legal ≤
+                        {estMaxKm} km route instead.
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-1.5 pt-1">
                     <div className="flex justify-between">

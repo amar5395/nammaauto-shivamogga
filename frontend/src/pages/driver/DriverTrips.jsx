@@ -9,6 +9,7 @@ import {
   Search,
   Clock,
   Navigation,
+  AlertTriangle,
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import StatusBadge from '../../components/StatusBadge';
@@ -120,11 +121,23 @@ export default function DriverTrips() {
     if (!completeTarget) return;
     setBusy(true);
     try {
-      await api.post(`/api/trips/${completeTarget.id}/complete`, {
+      const res = await api.post(`/api/trips/${completeTarget.id}/complete`, {
         actual_wait_minutes: Number(actualWaitMins) || 0,
         notes: completeNotes.trim() || undefined,
       });
-      toast.success(`Trip ${completeTarget.trip_ref} completed! Fare receipt locked.`);
+      const autoViolation = res?.auto_violation || res?.violation;
+      const flagged =
+        Boolean(autoViolation) ||
+        Boolean(res?.over_limit_flag) ||
+        Boolean(res?.trip?.over_limit_flag);
+      if (flagged) {
+        const fineAmt = autoViolation?.fine_amount ?? res?.over_distance_fine ?? 500;
+        toast.warning(
+          `Trip ${completeTarget.trip_ref} completed — exceeded 10 km limit! Traffic Police over-distance fine (${formatINR(fineAmt)}) auto-recorded.`
+        );
+      } else {
+        toast.success(`Trip ${completeTarget.trip_ref} completed! Fare receipt locked.`);
+      }
       setCompleteTarget(null);
       loadTrips();
     } catch (err) {
@@ -154,6 +167,18 @@ export default function DriverTrips() {
             Manage active rides, review trip-wise standardized fare breakdowns, and track your
             verified earnings.
           </p>
+        </div>
+
+        {/* Compliance Rule Strip */}
+        <div className="rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-red-900">
+          <span className="inline-flex items-center gap-2 font-bold">
+            <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+            Max Authorized Auto Distance: <strong>10 km</strong> • Over-distance fine:{' '}
+            <strong>₹500</strong> (auto-recorded on completion)
+          </span>
+          <span className="rounded-full bg-white border border-red-300 px-2.5 py-0.5 text-[10px] font-extrabold text-red-800 uppercase">
+            Traffic Police Rule
+          </span>
         </div>
 
         {/* Earnings Summary */}
@@ -243,6 +268,13 @@ export default function DriverTrips() {
                         <p className="text-[11px] text-slate-500 mt-0.5">
                           {formatDateTime(trip.requested_at)}
                         </p>
+                        {(trip.over_limit_flag ||
+                          Number(trip.distance_km || 0) > Number(trip.max_distance_km ?? 10)) && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[9px] font-black text-white uppercase tracking-wide">
+                            <AlertTriangle className="h-2.5 w-2.5" />
+                            &gt;{trip.max_distance_km ?? 10} KM • {formatINR(trip.over_distance_fine || 500)} FINE
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 min-w-[200px]">
                         <p className="font-bold text-slate-900">

@@ -233,11 +233,23 @@ export default function DriverDashboard() {
     if (!completeTarget) return;
     setProcessingTripId(completeTarget.id);
     try {
-      await api.post(`/api/trips/${completeTarget.id}/complete`, {
+      const res = await api.post(`/api/trips/${completeTarget.id}/complete`, {
         actual_wait_minutes: Number(actualWaitMins) || 0,
         notes: completeNotes.trim() || undefined,
       });
-      toast.success(`Trip ${completeTarget.trip_ref} completed & receipt locked!`);
+      const autoViolation = res?.auto_violation || res?.violation;
+      const flagged =
+        Boolean(autoViolation) ||
+        Boolean(res?.over_limit_flag) ||
+        Boolean(res?.trip?.over_limit_flag);
+      if (flagged) {
+        const fineAmt = autoViolation?.fine_amount ?? res?.over_distance_fine ?? 500;
+        toast.warning(
+          `Trip ${completeTarget.trip_ref} completed, but exceeded 10 km limit! Traffic Police over-distance fine record (${formatINR(fineAmt)}) was automatically created.`
+        );
+      } else {
+        toast.success(`Trip ${completeTarget.trip_ref} completed & receipt locked!`);
+      }
       setCompleteTarget(null);
       loadData();
     } catch (err) {
@@ -357,6 +369,20 @@ export default function DriverDashboard() {
           </div>
         </section>
 
+        {/* Compliance Rule Strip: 10 km Limit & ₹500 Fine */}
+        <section className="rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-red-900">
+          <div className="flex items-center gap-2 font-bold">
+            <ShieldAlert className="h-4 w-4 text-red-600 shrink-0" />
+            <span>
+              Max Authorized Auto Distance: <strong>10 km</strong> • Over-distance fine:{' '}
+              <strong>₹500</strong> (auto-recorded on completion)
+            </span>
+          </div>
+          <span className="rounded-full bg-white border border-red-300 px-2.5 py-0.5 text-[10px] font-extrabold text-red-800 uppercase tracking-wide">
+            Active Permit Rule
+          </span>
+        </section>
+
         {/* Compliance & Expiry Alerts Banner */}
         {alerts.length > 0 && (
           <section className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2">
@@ -458,11 +484,18 @@ export default function DriverDashboard() {
                   className="civic-card p-5 border-2 border-auto-400 bg-amber-50/30 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-extrabold text-navy-900 bg-white px-2 py-0.5 rounded border border-amber-200">
                         {trip.trip_ref}
                       </span>
                       <StatusBadge status={trip.status} />
+                      {(trip.over_limit_flag ||
+                        Number(trip.distance_km || 0) > Number(trip.max_distance_km ?? 10)) && (
+                        <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-black text-white uppercase tracking-wide inline-flex items-center gap-1">
+                          <AlertTriangle className="h-3 w-3" />
+                          &gt;{trip.max_distance_km ?? 10} KM • {formatINR(trip.over_distance_fine || 500)} FINE
+                        </span>
+                      )}
                     </div>
                     <span className="text-xl font-extrabold text-navy-900">
                       {formatINR(trip.estimated_fare || trip.final_fare)}
@@ -518,10 +551,19 @@ export default function DriverDashboard() {
             ) : (
               activeTrips.map((trip) => (
                 <div key={trip.id} className="civic-card p-5 border-2 border-sky-400 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-extrabold text-navy-900">
-                      {trip.trip_ref}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-extrabold text-navy-900">
+                        {trip.trip_ref}
+                      </span>
+                      {(trip.over_limit_flag ||
+                        Number(trip.distance_km || 0) > Number(trip.max_distance_km ?? 10)) && (
+                        <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-black text-white uppercase tracking-wide inline-flex items-center gap-1">
+                          <AlertTriangle className="h-3 w-3" />
+                          &gt;{trip.max_distance_km ?? 10} KM • {formatINR(trip.over_distance_fine || 500)} FINE
+                        </span>
+                      )}
+                    </div>
                     <StatusBadge status={trip.status} />
                   </div>
                   <p className="text-sm font-extrabold text-slate-900">

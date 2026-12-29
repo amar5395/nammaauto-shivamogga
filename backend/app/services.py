@@ -78,7 +78,14 @@ def get_active_fare_rule(conn: sqlite3.Connection) -> dict[str, Any]:
         ).fetchone()
     if not row:
         raise ValueError("No fare rules configured in database.")
-    return dict(row)
+    out = dict(row)
+    out["max_distance_km"] = get_setting_float(
+        conn, "max_auto_distance_km", config.DEFAULT_MAX_AUTO_DISTANCE_KM
+    )
+    out["over_distance_fine_amount"] = get_setting_float(
+        conn, "over_distance_fine_amount", config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT
+    )
+    return out
 
 
 def is_night_hour(hour: int, start_hour: int, end_hour: int) -> bool:
@@ -151,6 +158,23 @@ def calculate_fare(
         2,
     )
 
+    max_distance_km = get_setting_float(
+        conn, "max_auto_distance_km", config.DEFAULT_MAX_AUTO_DISTANCE_KM
+    )
+    fine_rate = get_setting_float(
+        conn, "over_distance_fine_amount", config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT
+    )
+    exceeds_max_distance = distance_km > max_distance_km
+    excess_distance_km = round(max(0.0, distance_km - max_distance_km), 2)
+    over_distance_fine = round(fine_rate, 2) if exceeds_max_distance else 0.0
+    limit_warning = (
+        f"Exceeds maximum authorized auto-rickshaw distance limit of {max_distance_km:.0f} km "
+        f"by {excess_distance_km:.2f} km. Traffic Police over-distance fine of ₹{fine_rate:.0f} "
+        f"will be automatically recorded upon trip completion."
+        if exceeds_max_distance
+        else None
+    )
+
     return {
         "distance_km": dist["distance_km"],
         "straight_line_km": dist["straight_line_km"],
@@ -174,6 +198,11 @@ def calculate_fare(
         "total_fare": total_fare,
         "is_night": night_flag,
         "estimation_method": dist["estimation_method"],
+        "max_distance_km": round(max_distance_km, 2),
+        "exceeds_max_distance": exceeds_max_distance,
+        "excess_distance_km": excess_distance_km,
+        "over_distance_fine": over_distance_fine,
+        "limit_warning": limit_warning,
     }
 
 
@@ -915,7 +944,40 @@ def generate_trip_receipt_pdf(receipt: dict[str, Any]) -> bytes:
         )
     )
     story.append(fare_tbl)
-    story.append(Spacer(1, 12))
+    story.append(Spacer(1, 10))
+
+    if receipt.get("over_limit_flag") or float(receipt.get("excess_distance_km") or 0) > 0:
+        max_km = float(receipt.get("max_distance_km") or config.DEFAULT_MAX_AUTO_DISTANCE_KM)
+        excess_km = float(receipt.get("excess_distance_km") or max(0.0, float(receipt.get("distance_km") or 0) - max_km))
+        fine_amt = float(receipt.get("over_distance_fine") or config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT)
+        warn_tbl = Table(
+            [
+                [
+                    Paragraph(
+                        f"<b>OVER-DISTANCE PERMIT WARNING:</b> Exceeded {max_km:.0f} km limit by "
+                        f"<b>{excess_km:.2f} km</b> — Traffic Police Fine <b>₹{fine_amt:.0f}</b> applicable.",
+                        ParagraphStyle("WarnStyle", parent=styles["Normal"], fontSize=8.8, textColor=colors.HexColor("#991b1b"), leading=12),
+                    )
+                ]
+            ],
+            colWidths=[174 * mm],
+        )
+        warn_tbl.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fef2f2")),
+                    ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#dc2626")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                    ("TOPPADDING", (0, 0), (-1, -1), 7),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ]
+            )
+        )
+        story.append(warn_tbl)
+        story.append(Spacer(1, 10))
+
+    story.append(Spacer(1, 2))
 
     # Optional QR verification block for prepaid ticket
     qr_token = receipt.get("driver_qr_token")
@@ -1030,6 +1092,7 @@ def generate_police_report_pdf(summary: dict[str, Any]) -> bytes:
         ["Suspended Drivers", str(kpis.get("suspended_drivers", 0)), "Total Vehicles", str(kpis.get("total_vehicles", 0)), "Online Drivers", str(kpis.get("online_drivers", 0))],
         ["Total Bookings", str(kpis.get("total_trips", 0)), "Completed Trips", str(kpis.get("completed_trips", 0)), "Avg Fare (₹)", f"₹ {kpis.get('avg_fare', 0):.2f}"],
         ["Total Revenue (₹)", f"₹ {kpis.get('total_revenue', 0):.2f}", "Open Complaints", str(kpis.get("pending_complaints", 0)), "Resolved Complaints", str(kpis.get("resolved_complaints", 0))],
+        ["Max Distance Rule", f"{kpis.get('max_distance_km', 10):.0f} km", "Over-Limit Trips", str(kpis.get("over_limit_trips_count", 0)), "Over-Dist Violations", f"{kpis.get('over_distance_violations_count', 0)} (₹{kpis.get('over_distance_fines_total', 0):.0f})"],
     ]
     kt = Table(kpi_rows, colWidths=[34 * mm, 24 * mm, 34 * mm, 24 * mm, 36 * mm, 28 * mm])
     kt.setStyle(

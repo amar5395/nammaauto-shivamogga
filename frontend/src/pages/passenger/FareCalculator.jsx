@@ -340,6 +340,41 @@ export default function FareCalculator() {
                     </span>
                   </div>
 
+                  {(estimate.exceeds_max_distance ||
+                    Number(estimate.distance_km || 0) >
+                      Number(estimate.max_distance_km ?? currentRule?.max_distance_km ?? 10)) && (
+                    <div className="rounded-xl border-2 border-red-300 bg-red-50 p-3 text-red-900 space-y-1">
+                      <p className="flex items-center gap-1.5 font-extrabold text-xs">
+                        <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+                        Over-Distance Warning: Exceeds{' '}
+                        {estimate.max_distance_km ?? currentRule?.max_distance_km ?? 10} km Limit
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-red-800">
+                        Distance exceeds the maximum permitted limit by{' '}
+                        <strong>
+                          {(
+                            Number(estimate.excess_distance_km) ||
+                            Math.max(
+                              0,
+                              Number(estimate.distance_km || 0) -
+                                Number(estimate.max_distance_km ?? currentRule?.max_distance_km ?? 10)
+                            )
+                          ).toFixed(2)}{' '}
+                          km
+                        </strong>
+                        . A Traffic Police fine of{' '}
+                        <strong>
+                          {formatINR(
+                            estimate.over_distance_fine ||
+                              currentRule?.over_distance_fine_amount ||
+                              500
+                          )}
+                        </strong>{' '}
+                        is automatically flagged on completion.
+                      </p>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap gap-2 pt-3">
                     <Link
                       to={`/book?pickup=${encodeURIComponent(pickupName)}&drop=${encodeURIComponent(
@@ -432,6 +467,17 @@ export default function FareCalculator() {
                       {formatINR(currentRule.prepaid_fee)}
                     </p>
                   </div>
+                </div>
+                <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+                  <span className="inline-flex items-center gap-1.5 font-bold">
+                    <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
+                    Max Distance: {currentRule.max_distance_km ?? 10} km • Fine &gt;
+                    {currentRule.max_distance_km ?? 10} km:{' '}
+                    {formatINR(currentRule.over_distance_fine_amount ?? 500)}
+                  </span>
+                  <span className="text-[11px] text-amber-900">
+                    Auto-flagged as Traffic Police violation upon trip completion
+                  </span>
                 </div>
                 {currentRule.notes && (
                   <p className="mt-3 text-xs text-slate-500 italic">{currentRule.notes}</p>

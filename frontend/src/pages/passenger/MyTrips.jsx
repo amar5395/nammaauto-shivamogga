@@ -268,6 +268,14 @@ export default function MyTrips() {
                             Night Tariff
                           </span>
                         ) : null}
+                        {(trip.over_limit_flag ||
+                          Number(trip.distance_km || 0) > Number(trip.max_distance_km ?? 10)) && (
+                          <span className="rounded-full bg-red-100 border border-red-300 px-2 py-0.5 text-[10px] font-extrabold text-red-800 inline-flex items-center gap-1">
+                            <AlertTriangle className="h-3 w-3" />
+                            &gt;{trip.max_distance_km ?? 10} km •{' '}
+                            {formatINR(trip.over_distance_fine || 500)} Fine
+                          </span>
+                        )}
                       </div>
 
                       <h3 className="text-base font-extrabold text-slate-900">
@@ -451,6 +459,33 @@ export default function MyTrips() {
                 <span>{formatINR(receiptData.final_fare ?? receiptData.total_fare)}</span>
               </div>
             </div>
+
+            {(receiptData.over_limit_flag ||
+              Number(receiptData.excess_distance_km || 0) > 0 ||
+              Number(receiptData.distance_km || 0) > Number(receiptData.max_distance_km ?? 10)) && (
+              <div className="rounded-xl border-2 border-red-300 bg-red-50 px-3.5 py-2.5 text-red-900 space-y-0.5">
+                <p className="font-extrabold flex items-center gap-1.5 text-xs">
+                  <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+                  OVER-DISTANCE PERMIT WARNING (&gt;{receiptData.max_distance_km ?? 10} km Limit)
+                </p>
+                <p className="text-[11px] text-red-800">
+                  Trip exceeded the {receiptData.max_distance_km ?? 10} km auto limit by{' '}
+                  <strong>
+                    {(
+                      Number(receiptData.excess_distance_km) ||
+                      Math.max(
+                        0,
+                        Number(receiptData.distance_km || 0) -
+                          Number(receiptData.max_distance_km ?? 10)
+                      )
+                    ).toFixed(2)}{' '}
+                    km
+                  </strong>
+                  . Applicable Traffic Police fine:{' '}
+                  <strong>{formatINR(receiptData.over_distance_fine || 500)}</strong>.
+                </p>
+              </div>
+            )}
 
             <div className="flex justify-between items-center rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[11px] text-amber-900">
               <span>Charged more than this receipt?</span>

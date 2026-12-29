@@ -441,9 +441,10 @@ def seed_database() -> None:
                     fare_rule_id, fare_rule_version, base_fare, extra_distance_km,
                     distance_charge, wait_minutes, waiting_charge, luggage_count,
                     luggage_charge, prepaid_fee, night_surcharge, is_night,
-                    estimated_fare, final_fare, status, matching_score,
+                    estimated_fare, final_fare, over_limit_flag, excess_distance_km,
+                    over_distance_fine, status, matching_score,
                     requested_at, accepted_at, started_at, completed_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ref,
@@ -475,6 +476,9 @@ def seed_database() -> None:
                     1 if calc["is_night"] else 0,
                     calc["total_fare"],
                     calc["total_fare"],
+                    1 if calc["exceeds_max_distance"] else 0,
+                    calc["excess_distance_km"],
+                    calc["over_distance_fine"],
                     status,
                     84.5 if dcode == "SMG-DR-001" else 76.0,
                     req_ts,

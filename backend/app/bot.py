@@ -217,6 +217,25 @@ SITE_KNOWLEDGE: dict[str, dict[str, Any]] = {
             {"label": "Verify Driver QR", "to": "/verify"},
         ],
     },
+    "distance_limit": {
+        "topic": "distance_limit",
+        "title": "10 km Maximum Auto-Rickshaw Distance Limit & ₹500 Fine",
+        "summary": (
+            "Under Shivamogga Traffic Police permit compliance rules, authorized auto-rickshaws have a "
+            "maximum single-trip distance limit of 10 km."
+        ),
+        "points": [
+            "Trips ≤ 10 km (e.g., City Bus Stand → Railway Station or JNNCE College) are fully permitted with zero penalty.",
+            "Trips > 10 km (e.g., City Bus Stand → Kuvempu University, ~29.6 km) trigger a prominent over-distance warning during fare calculation and booking.",
+            "If an over-limit trip is completed, a Traffic Police violation ('Over-Distance Operation (>10 km)') with a ₹500 fine is AUTOMATICALLY recorded and flagged on the Police Dashboard.",
+            "Admins can configure max_auto_distance_km and over_distance_fine_amount anytime under System Settings (/admin).",
+        ],
+        "links": [
+            {"label": "Fare Calculator", "to": "/fare-calculator"},
+            {"label": "Prepaid Booking", "to": "/book"},
+            {"label": "Violations Registry", "to": "/police/violations"},
+        ],
+    },
 }
 
 # Known navigable pages with role permissions
@@ -342,6 +361,10 @@ def _match_site_knowledge(raw: str, low: str) -> Optional[dict[str, Any]]:
     # Direct voice/speak help
     if any(k in low for k in ("how do i speak", "how to speak", "use voice", "voice command", "voice input", "voice mode", "mic button", "microphone")):
         return SITE_KNOWLEDGE["voice_help"]
+
+    # 10 km max distance limit & ₹500 fine rule
+    if any(k in low for k in ("maximum distance", "max distance", "max km", "10km", "10 km", "distance limit", "over distance fine", "over distance", "fine beyond 10", "limit fine", "beyond 10")):
+        return SITE_KNOWLEDGE["distance_limit"]
 
     # Explicit guide/overview/modules
     if any(k in low for k in ("website guide", "site guide", "about nammaauto", "what is nammaauto", "what is ps 6", "what is ps6", "8 modules", "core modules", "about portal", "about this website")):
@@ -1446,6 +1469,8 @@ def _handle_bot_message_inner(
                 "waiting_per_min": rule["waiting_per_min"],
                 "luggage_fee": rule["luggage_fee"],
                 "prepaid_fee": rule["prepaid_fee"],
+                "max_distance_km": rule["max_distance_km"],
+                "over_distance_fine_amount": rule["over_distance_fine_amount"],
                 "effective_from": rule["effective_from"],
                 "notes": rule.get("notes", ""),
             },
@@ -1726,22 +1751,34 @@ def _handle_bot_message_inner(
                 if draft["payer_info"]["authenticated"] and draft["payer_info"]["can_pay"]
                 else draft["payer_info"]["note"]
             )
+            limit_line = (
+                f"\n\n⚠️ **Over-Distance Warning:** This route is **{dist_km:.2f} km**, exceeding the "
+                f"**{draft['fare']['max_distance_km']:.0f} km** auto-rickshaw limit by "
+                f"**{draft['fare']['excess_distance_km']:.2f} km**. A **₹{draft['fare']['over_distance_fine']:.0f} "
+                f"Traffic Police fine** applies automatically upon trip completion."
+                if draft["fare"].get("exceeds_max_distance")
+                else ""
+            )
             reply = (
                 f"Turbo prepared your prepaid trip from **{pickup['name']}** to **{drop['name']}**!\n"
                 f"Estimated road distance: **{dist_km:.2f} km** • Official standardized fare: **₹{fare_total:.2f}** (Rule v{draft['fare']['fare_rule_version']}).\n"
-                f"{drv_text}\n{payer_line}\n\n"
+                f"{drv_text}\n{payer_line}{limit_line}\n\n"
                 f"Click **Pay ₹{fare_total:.0f} Online** below to complete simulated demo payment and instantly generate your prepaid ticket & QR pass."
             )
+            q_actions = [
+                {"label": "Change to Night Fare", "message": f"Book from {pickup['name']} to {drop['name']} at night"},
+                {"label": "Add 2 Bags", "message": f"Book from {pickup['name']} to {drop['name']} with 2 bags"},
+            ]
+            if draft["fare"].get("exceeds_max_distance"):
+                q_actions.insert(0, {"label": "Legal ≤10 km: Bus Stand → Railway", "message": "Book from City Bus Stand to Railway Station"})
+            else:
+                q_actions.append({"label": "Prepaid Auto Stands", "message": "Show authorized auto stands"})
             return {
                 "intent": intent,
                 "reply": reply,
                 "booking_draft": draft,
                 "links": [{"label": "Open Full Booking Screen", "to": "/book"}],
-                "quick_actions": [
-                    {"label": "Change to Night Fare", "message": f"Book from {pickup['name']} to {drop['name']} at night"},
-                    {"label": "Add 2 Bags", "message": f"Book from {pickup['name']} to {drop['name']} with 2 bags"},
-                    {"label": "Prepaid Auto Stands", "message": "Show authorized auto stands"},
-                ],
+                "quick_actions": q_actions,
                 "engine_note": "Fare calculated via real Shivamogga standardized rule (Haversine × road tortuosity factor). Payment step is simulated for hackathon demo.",
             }
         if any(w in low for w in ("book", "ride", "take me", "travel", "fare", "cost", "price", "ticket")):
