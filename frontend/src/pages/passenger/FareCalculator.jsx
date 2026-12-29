@@ -115,12 +115,19 @@ export default function FareCalculator() {
 
   const applyPreset = useCallback(() => {
     const cbs = options.find((o) => o.name.toLowerCase().includes('city bus stand'));
-    const ku = options.find((o) => o.name.toLowerCase().includes('kuvempu'));
+    const jnnce = options.find((o) => o.name.toLowerCase().includes('jnnce'));
     if (cbs) setPickupName(cbs.name);
-    if (ku) setDropName(ku.name);
+    if (jnnce) setDropName(jnnce.name);
   }, [options]);
 
-  // Default to City Bus Stand -> Kuvempu University on first load
+  const applyRailwayPreset = useCallback(() => {
+    const cbs = options.find((o) => o.name.toLowerCase().includes('city bus stand'));
+    const rly = options.find((o) => o.name.toLowerCase().includes('railway station'));
+    if (cbs) setPickupName(cbs.name);
+    if (rly) setDropName(rly.name);
+  }, [options]);
+
+  // Default to City Bus Stand -> JNNCE Campus Stand (5.20 km) on first load
   useEffect(() => {
     if (options.length > 0 && !pickupName && !dropName) {
       applyPreset();
@@ -186,7 +193,10 @@ export default function FareCalculator() {
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={applyPreset} className="btn-amber">
               <Sparkles className="h-4 w-4" />
-              CBS → Kuvempu Univ.
+              CBS → JNNCE (5.2 km)
+            </button>
+            <button type="button" onClick={applyRailwayPreset} className="btn-emerald">
+              CBS → Railway (1.2 km)
             </button>
             <Link to="/grievances?category=overcharging" className="btn-danger">
               <AlertTriangle className="h-4 w-4" />

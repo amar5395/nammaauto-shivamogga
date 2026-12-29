@@ -26,7 +26,6 @@ import { useLiveEvents } from '../../lib/ws';
 import { useToast } from '../../lib/toast';
 import {
   CITY_BUS_STAND,
-  KUVEMPU_UNIVERSITY,
   cn,
   formatDateTime,
   formatINR,
@@ -157,6 +156,14 @@ export default function AutoBooking() {
     const preset = searchParams.get('preset');
     const standId = searchParams.get('standId');
 
+    if (preset === 'cbs-jnnce') {
+      const cbs = findOptionByKeyword('city bus stand');
+      const jnnce = findOptionByKeyword('jnnce');
+      if (cbs) setPickupKey(cbs.key);
+      if (jnnce) setDropKey(jnnce.key);
+      return;
+    }
+
     if (preset === 'cbs-ku') {
       const cbs = findOptionByKeyword('city bus stand');
       const ku = findOptionByKeyword('kuvempu');
@@ -185,12 +192,12 @@ export default function AutoBooking() {
   const maxDistanceKm = Number(fareRule?.max_distance_km ?? 10);
   const fineAmount = Number(fareRule?.over_distance_fine_amount ?? 500);
 
-  const applyCbsKuvempuPreset = () => {
+  const applyCbsJnncePreset = () => {
     const cbs = findOptionByKeyword('city bus stand');
-    const ku = findOptionByKeyword('kuvempu');
+    const jnnce = findOptionByKeyword('jnnce');
     if (cbs) setPickupKey(cbs.key);
-    if (ku) setDropKey(ku.key);
-    toast.warning(`Demo >${maxDistanceKm} km route selected — ₹${fineAmount} over-distance fine applies.`);
+    if (jnnce) setDropKey(jnnce.key);
+    toast.success(`Preset applied: City Bus Stand → JNNCE College (5.2 km • Within ${maxDistanceKm} km)`);
   };
 
   const applyCbsRailwayPreset = () => {
@@ -198,7 +205,7 @@ export default function AutoBooking() {
     const rly = findOptionByKeyword('railway station');
     if (cbs) setPickupKey(cbs.key);
     if (rly) setDropKey(rly.key);
-    toast.success(`Legal ≤${maxDistanceKm} km preset applied: City Bus Stand → Railway Station`);
+    toast.success(`Legal ≤${maxDistanceKm} km preset applied: City Bus Stand → Railway Station (1.2 km)`);
   };
 
   const swapPoints = () => {
@@ -545,19 +552,19 @@ export default function AutoBooking() {
           <div className="flex flex-wrap gap-2 shrink-0">
             <button
               type="button"
+              onClick={applyCbsJnncePreset}
+              className="btn-amber text-xs sm:text-sm"
+            >
+              <Sparkles className="h-4 w-4" />
+              {CITY_BUS_STAND.name} → JNNCE College (5.2 km • Within {maxDistanceKm} km)
+            </button>
+            <button
+              type="button"
               onClick={applyCbsRailwayPreset}
               className="btn-emerald text-xs sm:text-sm"
             >
               <CheckCircle2 className="h-4 w-4" />
-              City Bus Stand → Railway Station (≤{maxDistanceKm} km)
-            </button>
-            <button
-              type="button"
-              onClick={applyCbsKuvempuPreset}
-              className="btn-amber text-xs sm:text-sm"
-            >
-              <Sparkles className="h-4 w-4" />
-              {CITY_BUS_STAND.name} → {KUVEMPU_UNIVERSITY.name} (&gt;{maxDistanceKm} km Fine Demo)
+              {CITY_BUS_STAND.name} → Railway Station (1.2 km)
             </button>
           </div>
         </div>
@@ -847,7 +854,7 @@ export default function AutoBooking() {
                 </div>
               ) : (
                 <p className="py-3 text-xs text-slate-500">
-                  Select a pickup and drop point above (or tap the 1-Click CBS → Kuvempu University
+                  Select a pickup and drop point above (or tap the 1-Click CBS → JNNCE College
                   preset) to preview the exact fare breakdown.
                 </p>
               )}

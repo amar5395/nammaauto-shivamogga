@@ -18,11 +18,18 @@ import {
   formatINR,
   formatDateTime,
   CITY_BUS_STAND,
-  KUVEMPU_UNIVERSITY,
 } from '../../lib/format';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import StatusBadge from '../../components/StatusBadge';
 import Layout from '../../components/Layout';
+
+// Default ≤10 km demo destination: JNNCE Campus Stand (Navule)
+const JNNCE_PREVIEW_DEST = {
+  name: 'JNNCE College',
+  area: 'Navule',
+  lat: 13.9675,
+  lng: 75.5788,
+};
 
 // Haversine helper solely for instant client-side preview of the draft fare rule
 function previewDistanceKm(lat1, lon1, lat2, lon2, factor = 1.28) {
@@ -46,8 +53,8 @@ export default function FareManagementPage() {
   const [publishing, setPublishing] = useState(false);
 
   const [previewNight, setPreviewNight] = useState(false);
-  const [previewLuggage, setPreviewLuggage] = useState(1);
-  const [previewWait, setPreviewWait] = useState(5);
+  const [previewLuggage, setPreviewLuggage] = useState(0);
+  const [previewWait, setPreviewWait] = useState(0);
 
   const [form, setForm] = useState({
     label: '',
@@ -104,8 +111,8 @@ export default function FareManagementPage() {
       const dist = previewDistanceKm(
         CITY_BUS_STAND.lat,
         CITY_BUS_STAND.lng,
-        KUVEMPU_UNIVERSITY.lat,
-        KUVEMPU_UNIVERSITY.lng,
+        JNNCE_PREVIEW_DEST.lat,
+        JNNCE_PREVIEW_DEST.lng,
         1.28
       );
       const baseDist = Number(rule.base_distance_km || 0);
@@ -417,14 +424,30 @@ export default function FareManagementPage() {
             <Calculator className="h-5 w-5 text-auto-600" />
             <div>
               <h2 className="text-sm font-bold text-slate-900">Live Impact Preview</h2>
-              <p className="text-[11px] text-slate-500">City Bus Stand → Kuvempu University</p>
+              <p className="text-[11px] text-slate-500">City Bus Stand → JNNCE College (Navule)</p>
             </div>
           </div>
 
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-700">City Bus Stand</span>
-            <ArrowRight className="h-3.5 w-3.5 text-auto-600" />
-            <span className="font-semibold text-slate-700">Kuvempu Univ.</span>
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-700">City Bus Stand</span>
+              <ArrowRight className="h-3.5 w-3.5 text-auto-600" />
+              <span className="font-semibold text-slate-700">JNNCE College</span>
+            </div>
+            <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/80">
+              <span className="text-[11px] text-slate-500">
+                {draftPreview ? `${draftPreview.dist.toFixed(2)} km road est.` : '—'}
+              </span>
+              {previewExceedsLimit ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 border border-red-200">
+                  <AlertTriangle className="h-3 w-3" /> &gt;{maxDistanceKm} km • {formatINR(overDistanceFine)} Fine
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                  <CheckCircle2 className="h-3 w-3" /> Within {maxDistanceKm} km Limit
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -464,11 +487,11 @@ export default function FareManagementPage() {
             <div className="space-y-3 pt-2 border-t border-slate-100">
               <div className="flex justify-between text-xs text-slate-600">
                 <span>Estimated Road Distance (1.28×)</span>
-                <span className={`font-bold ${previewExceedsLimit ? 'text-red-700' : 'text-slate-900'}`}>
-                  {draftPreview.dist} km
+                <span className={`font-bold ${previewExceedsLimit ? 'text-red-700' : 'text-emerald-700'}`}>
+                  {draftPreview.dist.toFixed(2)} km
                 </span>
               </div>
-              {previewExceedsLimit && (
+              {previewExceedsLimit ? (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900 space-y-1">
                   <div className="flex items-center gap-1.5 font-extrabold text-red-800">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -478,6 +501,13 @@ export default function FareManagementPage() {
                     Route is <strong>{previewExcessKm} km</strong> over the {maxDistanceKm} km authorized limit. A{' '}
                     <strong>{formatINR(overDistanceFine)} Traffic Police fine</strong> is auto-recorded upon completion.
                   </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 flex items-center gap-2 font-semibold">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>
+                    Within {maxDistanceKm} km Limit — legal intra-city trip (no over-distance fine).
+                  </span>
                 </div>
               )}
               <div className="flex justify-between text-xs text-slate-600">

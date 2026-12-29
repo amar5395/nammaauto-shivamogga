@@ -152,6 +152,12 @@ export const CITY_BUS_STAND = {
   lat: 13.9325,
   lng: 75.5681,
 };
+export const JNNCE_COLLEGE = {
+  name: 'JNNCE Campus Stand',
+  area: 'Navule',
+  lat: 13.9675,
+  lng: 75.5788,
+};
 export const KUVEMPU_UNIVERSITY = {
   name: 'Kuvempu University Shankaraghatta',
   area: 'Shankaraghatta',

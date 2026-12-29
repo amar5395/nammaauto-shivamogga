@@ -234,8 +234,8 @@ function getRoleChips(role, pathname = '/') {
 
   // Guest & Passenger
   const base = [
-    { label: 'Bus Stand → Railway (≤10 km)', message: 'Book an auto from City Bus Stand to Railway Station' },
-    { label: 'Bus Stand → KU (>10 km Demo)', message: 'Book an auto from City Bus Stand to Kuvempu University' },
+    { label: 'Bus Stand → JNNCE (5.2 km • ₹99)', message: 'Book an auto from City Bus Stand to JNNCE College' },
+    { label: 'Bus Stand → Railway (1.2 km)', message: 'Book an auto from City Bus Stand to Railway Station' },
     { label: 'Website Guide', message: 'What is NammaAuto Shivamogga and how does it work?' },
     { label: 'Fare Chart', message: 'Show current fare chart' },
     { label: 'Cancel Active Trip', message: 'Cancel my trip' },
@@ -295,7 +295,7 @@ function buildWelcomeMessage(role) {
     intent: 'greeting',
     isWelcome: true,
     reply:
-      'Namaskara! I am **Turbo**, your write-or-speak AI copilot for **NammaAuto Shivamogga**.\n\nAsk me **anything about the website** — or just tell me to **book an auto** (*"City Bus Stand to Kuvempu University"*), check the **fare chart**, **verify a QR**, **cancel or rate a trip**, or **file a complaint**!',
+      'Namaskara! I am **Turbo**, your write-or-speak AI copilot for **NammaAuto Shivamogga**.\n\nAsk me **anything about the website** — or just tell me to **book an auto** (*"City Bus Stand to JNNCE College"*), check the **fare chart**, **verify a QR**, **cancel or rate a trip**, or **file a complaint**!',
     engine_note: 'Rule-based copilot calling real backend APIs. Payment step is simulated for demo.',
   };
 }
@@ -2409,7 +2409,7 @@ export default function TurboBot() {
                     {msg.fare_rule_card && (
                       <FareRuleCard
                         rule={msg.fare_rule_card}
-                        onBookClick={() => sendMessage('Book an auto from City Bus Stand to Kuvempu University')}
+                        onBookClick={() => sendMessage('Book an auto from City Bus Stand to JNNCE College')}
                       />
                     )}
 
@@ -2573,7 +2573,7 @@ export default function TurboBot() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => sendMessage(`Book from ${st.name} to Kuvempu University`)}
+                              onClick={() => sendMessage(`Book from ${st.name} to JNNCE College`)}
                               className="shrink-0 rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800 hover:bg-emerald-200"
                             >
                               {st.available_autos} online

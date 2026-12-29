@@ -29,7 +29,6 @@ import { useLiveEvents } from '../../lib/ws';
 import { useToast } from '../../lib/toast';
 import {
   CITY_BUS_STAND,
-  KUVEMPU_UNIVERSITY,
   formatDateTime,
   formatINR,
 } from '../../lib/format';
@@ -143,9 +142,9 @@ export default function PassengerDashboard() {
       tone: 'bg-navy-900 text-white',
     },
     {
-      title: 'City Bus Stand → Kuvempu Univ.',
-      desc: 'One-click popular campus route preset',
-      to: '/book?preset=cbs-ku',
+      title: 'City Bus Stand → JNNCE College',
+      desc: 'One-click campus route • 5.2 km (within 10 km limit)',
+      to: '/book?preset=cbs-jnnce',
       icon: Sparkles,
       tone: 'bg-auto-500 text-navy-950',
       badge: '1-Click',
@@ -211,9 +210,9 @@ export default function PassengerDashboard() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
-              <Link to="/book?preset=cbs-ku" className="btn-amber">
+              <Link to="/book?preset=cbs-jnnce" className="btn-amber">
                 <Navigation className="h-4 w-4" />
-                Book CBS → Kuvempu Univ.
+                Book CBS → JNNCE (5.2 km)
               </Link>
               <Link
                 to="/verify"
@@ -453,7 +452,7 @@ export default function PassengerDashboard() {
                   <span className="font-extrabold text-amber-900">+{fareRule.night_surcharge_pct}%</span>
                 </div>
                 <p className="pt-1 text-[11px] text-slate-500">
-                  {CITY_BUS_STAND.name} → {KUVEMPU_UNIVERSITY.name} route uses exact server-side tariff calculation.
+                  {CITY_BUS_STAND.name} → JNNCE Campus Stand (5.2 km) uses exact server-side tariff calculation.
                 </p>
               </div>
             ) : (
@@ -484,9 +483,9 @@ export default function PassengerDashboard() {
                 title="No trips booked yet"
                 description="Book your first standardized prepaid auto ride across Shivamogga in under 30 seconds."
                 action={
-                  <Link to="/book?preset=cbs-ku" className="btn-amber">
+                  <Link to="/book?preset=cbs-jnnce" className="btn-amber">
                     <Navigation className="h-4 w-4" />
-                    Try CBS → Kuvempu University
+                    Try CBS → JNNCE College (5.2 km)
                   </Link>
                 }
               />

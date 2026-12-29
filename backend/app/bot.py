@@ -210,7 +210,7 @@ SITE_KNOWLEDGE: dict[str, dict[str, Any]] = {
             "Click Turbo's Microphone (Speak) button beside the input box and speak in Indian English (en-IN).",
             "Your live transcript appears while speaking, and Turbo automatically runs your task as soon as you finish your phrase.",
             "Toggle the Speaker icon in Turbo's header to enable/disable spoken voice replies (browser SpeechSynthesis).",
-            "Try saying: 'Book from City Bus Stand to Kuvempu University', 'Show current fare chart', or 'Verify NMA-DRV-4821-ACT'.",
+            "Try saying: 'Book from City Bus Stand to JNNCE College', 'Show current fare chart', or 'Verify NMA-DRV-4821-ACT'.",
         ],
         "links": [
             {"label": "Book Prepaid Auto", "to": "/book"},
@@ -316,7 +316,7 @@ def _quick_actions_for_role(role: str) -> list[dict[str, str]]:
             {"label": "Website Guide", "message": "Website guide"},
         ]
     return [
-        {"label": "Book Bus Stand → Kuvempu Univ.", "message": "Book an auto from City Bus Stand to Kuvempu University"},
+        {"label": "Book Bus Stand → JNNCE (5.2 km)", "message": "Book an auto from City Bus Stand to JNNCE College"},
         {"label": "Fare Chart", "message": "Show current fare chart"},
         {"label": "Cancel Active Trip", "message": "Cancel my trip"},
         {"label": "File Complaint", "message": "Driver overcharged me ₹250 without meter"},
@@ -1785,9 +1785,9 @@ def _handle_bot_message_inner(
             if pickup and not drop:
                 return {
                     "intent": "booking_clarify",
-                    "reply": f"Got pickup at **{pickup['name']}**! Where would you like to go? For example: *\"from {pickup['name']} to Kuvempu University\"*.",
+                    "reply": f"Got pickup at **{pickup['name']}**! Where would you like to go? For example: *\"from {pickup['name']} to JNNCE College\"*.",
                     "quick_actions": [
-                        {"label": f"{pickup['name']} → Kuvempu Univ.", "message": f"Book from {pickup['name']} to Kuvempu University"},
+                        {"label": f"{pickup['name']} → JNNCE College", "message": f"Book from {pickup['name']} to JNNCE College"},
                         {"label": f"{pickup['name']} → Railway Station", "message": f"Book from {pickup['name']} to Railway Station"},
                         {"label": f"{pickup['name']} → McGann Hospital", "message": f"Book from {pickup['name']} to McGann Hospital"},
                     ],
@@ -1806,7 +1806,7 @@ def _handle_bot_message_inner(
                 "intent": "booking_clarify",
                 "reply": (
                     "Sure! Just tell **Turbo** your starting place and destination in Shivamogga — for example:\n"
-                    "• *\"Book from City Bus Stand to Kuvempu University\"*\n"
+                    "• *\"Book from City Bus Stand to JNNCE College\"*\n"
                     "• *\"From Railway Station to McGann Hospital\"*\n"
                     "• *\"Fare from Gopi Circle to Airport\"*"
                 ),
@@ -1841,7 +1841,7 @@ def _handle_bot_message_inner(
             "intent": "help",
             "reply": (
                 "Namaskara! I'm **Turbo**, your auto-rickshaw write-and-speak AI copilot for **NammaAuto Shivamogga**. I know the whole website and execute tasks across every role:\n"
-                "• **Book, Pay & Ticket:** *\"Book from City Bus Stand to Kuvempu University\"*\n"
+                "• **Book, Pay & Ticket:** *\"Book from City Bus Stand to JNNCE College\"*\n"
                 "• **Fare Chart & Website Guide:** *\"Show current fare chart\"*, *\"Website guide\"*, *\"How does QR privacy work?\"*\n"
                 "• **Trips & Safety:** *\"Cancel my trip\"*, *\"Rate 5 stars great driver\"*, *\"Driver overcharged me ₹250\"*, *\"Verify NMA-DRV-4821-ACT\"*\n"
                 "• **Driver, Police & Admin:** *\"Go online\"*, *\"Police live stats\"*, *\"Pending drivers\"*, *\"Manage users\"*, *\"System settings\"*"
@@ -1857,7 +1857,7 @@ def _handle_bot_message_inner(
         "reply": (
             "**Turbo** can book prepaid autos, explain any feature of NammaAuto Shivamogga, check the fare chart, "
             "cancel/rate trips, verify any driver/auto (`KA-14-...`), file/track grievances, and run role-authorized Driver, Police or Admin actions.\n"
-            "Try a quick chip below, tap the mic to speak, or ask: **\"Website guide\"** or **\"Book from City Bus Stand to Kuvempu University\"**."
+            "Try a quick chip below, tap the mic to speak, or ask: **\"Website guide\"** or **\"Book from City Bus Stand to JNNCE College\"**."
         ),
         "links": _role_links(role),
         "quick_actions": quick_actions,

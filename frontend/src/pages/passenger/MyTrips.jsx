@@ -241,8 +241,8 @@ export default function MyTrips() {
             title="No matching trips found"
             description="Adjust your status filter or book a standardized prepaid auto ride."
             action={
-              <Link to="/book?preset=cbs-ku" className="btn-primary">
-                Book CBS → Kuvempu Univ.
+              <Link to="/book?preset=cbs-jnnce" className="btn-primary">
+                Book CBS → JNNCE (5.2 km)
               </Link>
             }
           />

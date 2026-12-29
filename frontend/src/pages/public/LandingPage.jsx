@@ -21,7 +21,7 @@ import {
 import { BrandLogo } from '../../components/Layout';
 import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/api';
-import { formatINR, getRoleHome } from '../../lib/format';
+import { formatINR, getRoleHome, CITY_BUS_STAND, JNNCE_COLLEGE } from '../../lib/format';
 
 export default function LandingPage() {
   const { user } = useAuth();
@@ -49,12 +49,12 @@ export default function LandingPage() {
 
     api
       .post('/api/fares/calculate', {
-        pickup_lat: 13.9325,
-        pickup_lng: 75.5681,
-        drop_lat: 13.7336,
-        drop_lng: 75.6305,
-        pickup_name: 'City Bus Stand (KSRTC)',
-        drop_name: 'Kuvempu University Shankaraghatta',
+        pickup_lat: CITY_BUS_STAND.lat,
+        pickup_lng: CITY_BUS_STAND.lng,
+        drop_lat: JNNCE_COLLEGE.lat,
+        drop_lng: JNNCE_COLLEGE.lng,
+        pickup_name: CITY_BUS_STAND.name,
+        drop_name: JNNCE_COLLEGE.name,
       })
       .then((d) => {
         if (active && d?.total_fare) setSampleFare(d);
@@ -69,11 +69,11 @@ export default function LandingPage() {
   const shortcuts = [
     {
       title: 'Book Prepaid Auto',
-      desc: 'One-click City Bus Stand → Kuvempu University demo route with instant fare.',
-      to: '/book?preset=cbs-ku',
+      desc: 'One-click City Bus Stand → JNNCE College (5.20 km • Within 10 km limit).',
+      to: '/book?preset=cbs-jnnce',
       icon: Navigation,
       accent: 'bg-auto-500 text-navy-950',
-      badge: 'Popular Route',
+      badge: '≤10 km Legal Route',
     },
     {
       title: 'Verify Auto by QR',
@@ -176,9 +176,9 @@ export default function LandingPage() {
               </p>
 
               <div className="flex flex-wrap gap-3 pt-1">
-                <Link to="/book?preset=cbs-ku" className="btn-amber px-5 py-3 text-sm sm:text-base">
+                <Link to="/book?preset=cbs-jnnce" className="btn-amber px-5 py-3 text-sm sm:text-base">
                   <Navigation className="h-4 w-4" />
-                  Book: City Bus Stand → Kuvempu Univ.
+                  Book: City Bus Stand → JNNCE College
                 </Link>
                 <Link
                   to="/verify"
@@ -279,36 +279,40 @@ export default function LandingPage() {
                         <p className="text-[11px] font-semibold text-auto-300 uppercase tracking-wide">
                           Demo Route Estimate
                         </p>
-                        {(sampleFare?.exceeds_max_distance || Number(sampleFare?.distance_km) > (fare?.max_distance_km ?? 10)) && (
+                        {sampleFare?.exceeds_max_distance || Number(sampleFare?.distance_km) > (fare?.max_distance_km ?? 10) ? (
                           <span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-white">
                             &gt;{sampleFare?.max_distance_km ?? fare?.max_distance_km ?? 10} km Limit • {formatINR(sampleFare?.over_distance_fine ?? fare?.over_distance_fine_amount ?? 500)} Fine
                           </span>
+                        ) : (
+                          <span className="rounded-full bg-emerald-500/90 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-white">
+                            ✓ Within {fare?.max_distance_km ?? 10} km Limit
+                          </span>
                         )}
                       </div>
-                      <p className="text-sm font-bold truncate mt-0.5">City Bus Stand → Kuvempu Univ.</p>
+                      <p className="text-sm font-bold truncate mt-0.5">City Bus Stand → JNNCE College</p>
                       <p className="text-[11px] text-slate-300">
-                        {sampleFare ? `~${sampleFare.distance_km} km • ~${sampleFare.est_duration_min} min` : 'Road-adjusted estimate'}
+                        {sampleFare ? `~${Number(sampleFare.distance_km).toFixed(2)} km • ~${sampleFare.est_duration_min} min` : '~5.20 km • Within 10 km Limit'}
                       </p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-2xl font-black text-auto-400 tabular-nums">
-                        {sampleFare ? formatINR(sampleFare.total_fare) : '—'}
+                        {sampleFare ? formatINR(sampleFare.total_fare) : '₹99'}
                       </p>
                       <Link
-                        to="/book?preset=cbs-ku"
+                        to="/book?preset=cbs-jnnce"
                         className="text-[11px] font-semibold text-white underline hover:text-auto-300"
                       >
-                        Book Demo →
+                        Book Now →
                       </Link>
                     </div>
                   </div>
                   <div className="flex items-center justify-between border-t border-white/10 pt-2 text-[11px]">
-                    <span className="text-emerald-300 font-semibold">Legal ≤{fare?.max_distance_km ?? 10} km city ride?</span>
+                    <span className="text-emerald-300 font-semibold">Short station hop?</span>
                     <Link
                       to="/book"
                       className="font-bold text-auto-300 hover:underline"
                     >
-                      City Bus Stand → Railway Station →
+                      City Bus Stand → Railway Station (1.21 km) →
                     </Link>
                   </div>
                 </div>
