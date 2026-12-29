@@ -17,6 +17,7 @@ DB_PATH = Path(os.environ.get("NAMMAAUTO_DB_PATH", str(DATA_DIR / "nammaauto.db"
 UPLOADS_DIR = Path(os.environ.get("NAMMAAUTO_UPLOADS_DIR", str(BACKEND_DIR / "uploads")))
 DOCS_UPLOAD_DIR = UPLOADS_DIR / "documents"
 AVATARS_DIR = UPLOADS_DIR / "avatars"
+CHALLANS_UPLOAD_DIR = UPLOADS_DIR / "challans"
 
 SECRET_FILE = DATA_DIR / ".jwt_secret"
 
@@ -50,6 +51,7 @@ def ensure_directories() -> None:
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     AVATARS_DIR.mkdir(parents=True, exist_ok=True)
+    CHALLANS_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def get_jwt_secret() -> str:

@@ -365,6 +365,105 @@ CREATE TABLE IF NOT EXISTS renewal_requests (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS mv_act_sections (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    default_fine REAL NOT NULL DEFAULT 0,
+    is_compoundable INTEGER NOT NULL DEFAULT 1,
+    source_note TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS challans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    challan_number TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending_officer_review'
+        CHECK(status IN ('detected','pending_officer_review','officer_rejected','issued','contested','under_hearing','referred_to_court','paid_compounded','cancelled_after_hearing')),
+    source_type TEXT NOT NULL
+        CHECK(source_type IN ('anpr_cctv','red_light_cam','speed_cam','helmet_ai','auto_distance_monitor','field_officer')),
+    device_id TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    incident_at TEXT NOT NULL,
+    vehicle_reg_number TEXT NOT NULL,
+    driver_id INTEGER REFERENCES drivers(id) ON DELETE SET NULL,
+    vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL,
+    trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL,
+    owner_name TEXT NOT NULL DEFAULT 'Registered Owner (Unverified)',
+    driver_liability_note TEXT NOT NULL DEFAULT 'Do not assume registered owner was driving; verify under MV Act Sec. 133 notice if contested.',
+    mv_section TEXT NOT NULL REFERENCES mv_act_sections(code),
+    offence_title TEXT NOT NULL,
+    statutory_fine_amount REAL NOT NULL DEFAULT 0,
+    ai_confidence REAL,
+    ai_flags_json TEXT NOT NULL DEFAULT '[]',
+    evidence_filename TEXT,
+    evidence_sha256 TEXT,
+    evidence_mime TEXT,
+    evidence_size_bytes INTEGER,
+    evidence_uploaded_at TEXT,
+    bsa_sec63_metadata_json TEXT NOT NULL DEFAULT '{}',
+    reviewed_by_officer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    reviewed_by_name TEXT,
+    reviewed_by_badge TEXT,
+    reviewed_at TEXT,
+    officer_decision_reason TEXT NOT NULL DEFAULT '',
+    notice_served_at TEXT,
+    notice_channel TEXT,
+    notice_proof_ref TEXT,
+    dispute_deadline TEXT,
+    payment_status TEXT NOT NULL DEFAULT 'unpaid',
+    payment_method TEXT,
+    payment_ref TEXT,
+    paid_at TEXT,
+    court_ref TEXT,
+    court_notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS challan_evidence_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    challan_id INTEGER NOT NULL REFERENCES challans(id) ON DELETE CASCADE,
+    action TEXT NOT NULL,
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    actor_name TEXT NOT NULL DEFAULT 'System',
+    actor_role TEXT NOT NULL DEFAULT 'system',
+    sha256_checked TEXT,
+    integrity_ok INTEGER,
+    details_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS challan_disputes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    dispute_ref TEXT NOT NULL UNIQUE,
+    challan_id INTEGER NOT NULL REFERENCES challans(id) ON DELETE CASCADE,
+    reason_type TEXT NOT NULL
+        CHECK(reason_type IN ('wrong_plate','insufficient_evidence','different_driver','no_notice','incorrect_penalty','duplicate_error','other')),
+    statement TEXT NOT NULL,
+    supporting_filename TEXT,
+    supporting_sha256 TEXT,
+    reporter_name TEXT NOT NULL DEFAULT 'Citizen',
+    reporter_phone TEXT NOT NULL DEFAULT '',
+    submitted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'submitted'
+        CHECK(status IN ('submitted','under_review','hearing_scheduled','upheld_cancelled','rejected')),
+    hearing_date TEXT,
+    authority_remarks TEXT NOT NULL DEFAULT '',
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS legal_clearance_items (
+    key TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending_legal_approval',
+    notes TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_drivers_status ON drivers(registration_status);
 CREATE INDEX IF NOT EXISTS idx_drivers_qr ON drivers(qr_token);
 CREATE INDEX IF NOT EXISTS idx_vehicles_qr ON vehicles(qr_token);
@@ -380,6 +479,11 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_role ON notifications(target_role);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner_type, owner_id);
+CREATE INDEX IF NOT EXISTS idx_challans_status ON challans(status);
+CREATE INDEX IF NOT EXISTS idx_challans_reg ON challans(vehicle_reg_number);
+CREATE INDEX IF NOT EXISTS idx_challans_mv ON challans(mv_section);
+CREATE INDEX IF NOT EXISTS idx_challan_logs_cid ON challan_evidence_logs(challan_id);
+CREATE INDEX IF NOT EXISTS idx_challan_disputes_cid ON challan_disputes(challan_id);
 """
 
 

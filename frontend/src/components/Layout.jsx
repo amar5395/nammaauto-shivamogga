@@ -33,6 +33,8 @@ import {
   WifiOff,
   Home,
   Car,
+  Scale,
+  Gavel,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useLiveEvents } from '../lib/ws';
@@ -63,6 +65,7 @@ const NAV_BY_ROLE = {
   public: [
     { label: 'Portal Home', to: '/', icon: Home, end: true },
     { label: 'Verify Auto QR', to: '/verify', icon: QrCode },
+    { label: 'e-Challan Portal', to: '/challans', icon: Gavel },
     { label: 'Fare Calculator', to: '/fare-calculator', icon: Calculator },
     { label: 'Auto Stands Map', to: '/stands', icon: MapPin },
     { label: 'Report Grievance', to: '/grievances', icon: MessageSquareWarning },
@@ -74,12 +77,14 @@ const NAV_BY_ROLE = {
     { label: 'Fare Calculator', to: '/fare-calculator', icon: Calculator },
     { label: 'My Trips & Receipts', to: '/trips', icon: History },
     { label: 'Verify Auto QR', to: '/verify', icon: QrCode },
+    { label: 'e-Challan Portal', to: '/challans', icon: Gavel },
     { label: 'Grievances / Safety', to: '/grievances', icon: MessageSquareWarning },
   ],
   driver: [
     { label: 'Driver Dashboard', to: '/driver', icon: LayoutDashboard, end: true },
     { label: 'My Trips & Earnings', to: '/driver/trips', icon: History },
     { label: 'My QR ID & Sticker', to: '/driver/qr', icon: QrCode },
+    { label: 'e-Challan Portal', to: '/challans', icon: Gavel },
     { label: 'Auto Stands Map', to: '/stands', icon: MapPin },
     { label: 'Fare Chart', to: '/fare-calculator', icon: Calculator },
     { label: 'Verify QR', to: '/verify', icon: ShieldCheck },
@@ -91,6 +96,8 @@ const NAV_BY_ROLE = {
     { label: 'Fare Management', to: '/police/fares', icon: IndianRupee },
     { label: 'Inspections', to: '/police/inspections', icon: ClipboardCheck },
     { label: 'Violations', to: '/police/violations', icon: AlertOctagon },
+    { label: 'e-Challan Review', to: '/police/challans', icon: Gavel },
+    { label: 'Legal & Audit', to: '/police/challan-compliance', icon: Scale },
     { label: 'Grievances Queue', to: '/police/grievances', icon: MessageSquareWarning },
     { label: 'Reports & Exports', to: '/police/reports', icon: BarChart3 },
     { label: 'QR Verification', to: '/verify', icon: QrCode },
@@ -102,6 +109,8 @@ const NAV_BY_ROLE = {
     { label: 'Fare Management', to: '/police/fares', icon: IndianRupee },
     { label: 'Inspections', to: '/police/inspections', icon: ClipboardCheck },
     { label: 'Violations', to: '/police/violations', icon: AlertOctagon },
+    { label: 'e-Challan Review', to: '/police/challans', icon: Gavel },
+    { label: 'Legal & Audit', to: '/police/challan-compliance', icon: Scale },
     { label: 'Grievances Queue', to: '/police/grievances', icon: MessageSquareWarning },
     { label: 'Reports & Exports', to: '/police/reports', icon: BarChart3 },
     { label: 'System Admin', to: '/admin', icon: Settings },

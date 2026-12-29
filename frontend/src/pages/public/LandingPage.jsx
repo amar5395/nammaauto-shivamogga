@@ -17,6 +17,7 @@ import {
   Sparkles,
   LogIn,
   AlertTriangle,
+  Gavel,
 } from 'lucide-react';
 import { BrandLogo } from '../../components/Layout';
 import Tilt3DCard from '../../components/Tilt3DCard';
@@ -107,6 +108,14 @@ export default function LandingPage() {
       accent: 'bg-sky-600 text-white',
     },
     {
+      title: 'e-Challan & Legal Rights',
+      desc: 'Check notices, verify SHA-256 evidence hashes, contest objections, or compound eligible fines.',
+      to: '/challans',
+      icon: Gavel,
+      accent: 'bg-indigo-600 text-white',
+      badge: 'Sec. 136A & BSA 63',
+    },
+    {
       title: 'Traffic Police Portal',
       desc: 'Command center for approvals, permits, inspections, violations & analytics.',
       to: user && (user.role === 'police' || user.role === 'admin') ? '/police' : '/login',
@@ -128,6 +137,7 @@ export default function LandingPage() {
             <Link to="/stands" className="hover:text-navy-900 transition">Auto Stands</Link>
             <Link to="/fare-calculator" className="hover:text-navy-900 transition">Fare Chart</Link>
             <Link to="/verify" className="hover:text-navy-900 transition">Verify QR</Link>
+            <Link to="/challans" className="hover:text-navy-900 transition">e-Challans</Link>
             <Link to="/grievances" className="hover:text-navy-900 transition">Grievances</Link>
           </nav>
 

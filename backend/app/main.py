@@ -53,6 +53,11 @@ from app.security import (
     sanitize_user,
     verify_password,
 )
+from app.challans import (
+    create_over_distance_challan,
+    router as challans_router,
+    seed_challan_system,
+)
 from app.seed import seed_database
 from app.services import (
     calculate_fare,
@@ -77,6 +82,7 @@ async def lifespan(app: FastAPI):
     config.ensure_directories()
     init_db()
     seed_database()
+    seed_challan_system()
     yield
 
 
@@ -1881,11 +1887,24 @@ async def complete_trip(
 
         row = conn.execute(f"{TRIP_SELECT_SQL} WHERE t.id = ?", (trip_id,)).fetchone()
         out = _enrich_trip(conn, row)
+        auto_challan: Optional[dict[str, Any]] = None
+        if exceeds:
+            auto_challan = create_over_distance_challan(
+                conn,
+                trip=dict(trip),
+                dist_km=dist_km,
+                max_km=max_km,
+                excess_km=excess_km,
+                fine_amt=over_fine,
+            )
+            out["auto_challan"] = auto_challan
         if auto_violation:
             out["auto_violation"] = auto_violation
     await ws_manager.broadcast("trip_updated", {"trip_id": trip_id, "trip_ref": out["trip_ref"], "status": "completed", "final_fare": final_fare, "over_limit_flag": exceeds})
     if auto_violation:
         await ws_manager.broadcast("violation_recorded", auto_violation)
+    if auto_challan:
+        await ws_manager.broadcast("challan_updated", {"challan_id": auto_challan["id"], "challan_number": auto_challan["challan_number"], "status": "pending_officer_review"})
     return out
 
 
@@ -3470,6 +3489,9 @@ async def bot_pay_and_ticket(
         },
     }
 
+
+# Mount Legally Defensible e-Challan Router BEFORE SPA catch-all
+app.include_router(challans_router)
 
 # ---------------------------------------------------------------------------
 # WebSocket Real-time Channel

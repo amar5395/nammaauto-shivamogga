@@ -851,4 +851,166 @@ def test_10km_limit_and_auto_violation_fine(client: TestClient):
     settings = client.get("/api/admin/settings", headers=ah).json()
     assert settings["max_auto_distance_km"]["value"] == "10.0"
     assert settings["over_distance_fine_amount"]["value"] == "500.0"
+    assert done_body["auto_challan"]["status"] == "pending_officer_review"
+    assert done_body["auto_challan"]["mv_section"] == "SMG-10KM"
+    client.cookies.clear()
+
+
+def test_echallan_legal_workflow_and_integrity(client: TestClient):
+    # 1. Public legal framework exposes all 15 MV Act sections + SMG-10KM + honest disclaimer
+    lf = client.get("/api/challans/legal-framework")
+    assert lf.status_code == 200
+    body = lf.json()
+    codes = {s["code"] for s in body["mv_act_sections"]}
+    for req in ("112", "119", "122", "129", "130", "133", "136A", "177", "179", "183", "184", "185", "194", "196", "200", "SMG-10KM"):
+        assert req in codes, f"Missing MV Act section {req}"
+    assert "PROTOTYPE" in body["disclaimer"]
+    assert len(body["workflow_stages"]) == 10
+    assert len(body["safeguards"]) == 10
+
+    # 2. Officer captures new suspected detection -> MUST enter pending_officer_review (never auto-issued!)
+    pol = _login(client, "police@shivamogga.demo")
+    ph = _auth_header(pol["access_token"])
+    cap = client.post(
+        "/api/police/challans",
+        headers=ph,
+        json={
+            "vehicle_reg_number": "KA-14-Z-7788",
+            "source_type": "anpr_cctv",
+            "device_id": "SMG-TEST-CAM",
+            "location": "Gopi Circle Test Junction",
+            "mv_section": "183",
+            "ai_confidence": 0.68,
+            "owner_name": "Sample Citizen Owner",
+        },
+    )
+    assert cap.status_code == 200, cap.text
+    chl = cap.json()
+    cid = chl["id"]
+    assert chl["status"] == "pending_officer_review"
+    assert len(chl["evidence_sha256"]) == 64
+
+    # 3. Officer CANNOT issue without legal_authority_confirmed=True
+    bad_issue = client.post(
+        f"/api/police/challans/{cid}/review",
+        headers=ph,
+        json={"decision": "issue", "legal_authority_confirmed": False},
+    )
+    assert bad_issue.status_code == 400
+
+    # 4. SHA-256 integrity verify recomputes hash from disk and confirms match
+    ver = client.post(f"/api/challans/{cid}/verify-integrity", headers=ph)
+    assert ver.status_code == 200
+    assert ver.json()["integrity_ok"] is True
+    assert ver.json()["stored_sha256"] == ver.json()["computed_sha256"]
+    assert ver.json()["bsa_sec63_status"] == "hash_match_verified"
+
+    # Pending detection is hidden from public citizen lookup
+    assert client.get("/api/challans/lookup?q=KA-14-Z-7788").json()["count"] == 0
+
+    # 5. Officer confirms legal authority & issues notice -> status='issued' + PDF notice works
+    issued = client.post(
+        f"/api/police/challans/{cid}/review",
+        headers=ph,
+        json={
+            "decision": "issue",
+            "legal_authority_confirmed": True,
+            "reason": "Verified plate & calibration certificate.",
+        },
+    )
+    assert issued.status_code == 200, issued.text
+    assert issued.json()["status"] == "issued"
+    assert issued.json()["notice_proof_ref"].startswith("NTC-")
+    assert issued.json()["reviewed_by_badge"] == "SMG-TP-104"
+
+    pdf = client.get(f"/api/challans/{cid}/notice.pdf")
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+
+    # 6. Public lookup now finds issued challan (normalized reg without hyphens!) & masks owner info
+    lk = client.get("/api/challans/lookup?q=ka14z7788")
+    assert lk.status_code == 200
+    assert lk.json()["count"] == 1
+    pub_chl = lk.json()["challans"][0]
+    assert "Sample Citizen Owner" not in pub_chl["owner_name"]
+    assert "*" in pub_chl["owner_name"]
+
+    # 7. Citizen contests -> status='contested'
+    dsp = client.post(
+        f"/api/challans/{cid}/disputes",
+        json={
+            "reason_type": "different_driver",
+            "statement": "Under MV Act Sec 133, another driver was operating this vehicle.",
+            "reporter_name": "Sample Owner",
+            "reporter_phone": "9845099888",
+        },
+    )
+    assert dsp.status_code == 200, dsp.text
+    dsp_id = dsp.json()["id"]
+    assert dsp.json()["dispute_ref"].startswith("SMG-DSP-")
+    assert client.get("/api/challans/lookup?q=KA-14-Z-7788").json()["challans"][0]["status"] == "contested"
+
+    # 8. Officer upholds dispute -> challan becomes cancelled_after_hearing
+    upd = client.patch(
+        f"/api/police/challan-disputes/{dsp_id}",
+        headers=ph,
+        json={"status": "upheld_cancelled", "authority_remarks": "Verified Sec 133 log."},
+    )
+    assert upd.status_code == 200
+    assert client.get("/api/challans/lookup?q=KA-14-Z-7788").json()["challans"][0]["status"] == "cancelled_after_hearing"
+
+    # 9. Non-compoundable Sec. 185 (drunken driving) BLOCKS direct compounding payment
+    sec185 = client.post(
+        "/api/police/challans",
+        headers=ph,
+        json={
+            "vehicle_reg_number": "KA-14-N-1850",
+            "source_type": "field_officer",
+            "mv_section": "185",
+            "location": "Sagar Road Checkpost",
+        },
+    ).json()
+    s185_id = sec185["id"]
+    assert client.post(
+        f"/api/police/challans/{s185_id}/review",
+        headers=ph,
+        json={"decision": "issue", "legal_authority_confirmed": True, "reason": "Breathalyser test confirmed."},
+    ).status_code == 200
+    blk = client.post(f"/api/challans/{s185_id}/pay", json={"payment_method": "upi"})
+    assert blk.status_code == 400
+    assert "non-compoundable" in blk.json()["detail"].lower()
+
+    # Refer non-compoundable offence to court
+    crt = client.post(f"/api/police/challans/{s185_id}/refer-court", headers=ph, json={"court_notes": "Sent to JMFC traffic court."})
+    assert crt.status_code == 200
+    assert crt.json()["status"] == "referred_to_court"
+    assert crt.json()["court_ref"].startswith("SMG-CRT-")
+
+    # 10. Compliance dashboard, clearance update (admin) & CSV export
+    comp = client.get("/api/police/challans/compliance", headers=ph)
+    assert comp.status_code == 200
+    assert len(comp.json()["legal_clearance_items"]) == 10
+    assert len(comp.json()["recent_evidence_logs"]) >= 5
+
+    csv_r = client.get("/api/police/challans/export.csv", headers=ph)
+    assert csv_r.status_code == 200
+    assert "text/csv" in csv_r.headers["content-type"]
+    assert "Evidence SHA-256" in csv_r.text
+
+    # 11. Turbo challan_law & challan_lookup intents
+    t_law = client.post("/api/bot/message", json={"message": "Explain section 136a and rule 167"})
+    assert t_law.status_code == 200
+    assert t_law.json()["intent"] == "site_guide"
+    assert t_law.json()["knowledge_card"]["topic"] == "challan_law"
+
+    t_lk = client.post("/api/bot/message", json={"message": "Check challan KA-14-D-9045"})
+    assert t_lk.status_code == 200
+    assert t_lk.json()["intent"] == "challan_lookup"
+    assert any(c["vehicle_reg_number"] == "KA-14-D-9045" for c in t_lk.json()["challans_list"])
+
+    t_pend = client.post("/api/bot/message", headers=ph, json={"message": "Pending challan reviews"})
+    assert t_pend.status_code == 200
+    assert t_pend.json()["intent"] == "challan_lookup"
+    assert len(t_pend.json()["challans_list"]) >= 1
     client.cookies.clear()

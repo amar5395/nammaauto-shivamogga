@@ -10,6 +10,7 @@ import LoginPage from './pages/public/LoginPage';
 import RegisterPage from './pages/public/RegisterPage';
 import DriverRegisterPage from './pages/public/DriverRegisterPage';
 import VerifyPage from './pages/public/VerifyPage';
+import CitizenChallanPortal from './pages/public/CitizenChallanPortal';
 
 // Passenger & Shared Pages (owned by frontend-pax-driver)
 import PassengerDashboard from './pages/passenger/PassengerDashboard';
@@ -33,6 +34,8 @@ import InspectionsPage from './pages/police/InspectionsPage';
 import ViolationsPage from './pages/police/ViolationsPage';
 import PoliceGrievancesPage from './pages/police/PoliceGrievancesPage';
 import ReportsAnalyticsPage from './pages/police/ReportsAnalyticsPage';
+import PoliceChallansPage from './pages/police/PoliceChallansPage';
+import ChallanCompliancePage from './pages/police/ChallanCompliancePage';
 import AdminPage from './pages/admin/AdminPage';
 
 function QrAliasRoute() {
@@ -60,6 +63,7 @@ export default function App() {
       <Route path="/stands" element={<AutoStandLocator />} />
       <Route path="/fare-calculator" element={<FareCalculator />} />
       <Route path="/grievances" element={<GrievancePortal />} />
+      <Route path="/challans" element={<CitizenChallanPortal />} />
 
       {/* Passenger Portal */}
       <Route
@@ -175,6 +179,22 @@ export default function App() {
         element={
           <ProtectedRoute roles={['police', 'admin']}>
             <ReportsAnalyticsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/police/challans"
+        element={
+          <ProtectedRoute roles={['police', 'admin']}>
+            <PoliceChallansPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/police/challan-compliance"
+        element={
+          <ProtectedRoute roles={['police', 'admin']}>
+            <ChallanCompliancePage />
           </ProtectedRoute>
         }
       />

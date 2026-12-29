@@ -106,6 +106,21 @@ export const STATUS_STYLES = {
   high: 'bg-orange-50 text-orange-700 border-orange-200',
   critical: 'bg-red-100 text-red-800 border-red-300',
   unpaid: 'bg-red-50 text-red-700 border-red-200',
+
+  // e-Challan lifecycle statuses
+  detected: 'bg-slate-100 text-slate-700 border-slate-200',
+  pending_officer_review: 'bg-amber-50 text-amber-800 border-amber-200',
+  officer_rejected: 'bg-slate-100 text-slate-600 border-slate-200',
+  issued: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  contested: 'bg-orange-50 text-orange-800 border-orange-200',
+  under_hearing: 'bg-sky-50 text-sky-800 border-sky-200',
+  hearing_scheduled: 'bg-sky-50 text-sky-800 border-sky-200',
+  referred_to_court: 'bg-red-50 text-red-800 border-red-200',
+  paid_compounded: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  cancelled_after_hearing: 'bg-slate-100 text-slate-600 border-slate-300',
+  upheld_cancelled: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  under_review: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  pending_legal_approval: 'bg-amber-50 text-amber-800 border-amber-200',
 };
 
 export function getStatusClass(status) {

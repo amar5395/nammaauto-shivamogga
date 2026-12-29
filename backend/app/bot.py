@@ -227,13 +227,31 @@ SITE_KNOWLEDGE: dict[str, dict[str, Any]] = {
         "points": [
             "Trips ≤ 10 km (e.g., City Bus Stand → Railway Station or JNNCE College) are fully permitted with zero penalty.",
             "Trips > 10 km (e.g., City Bus Stand → Kuvempu University, ~29.6 km) trigger a prominent over-distance warning during fare calculation and booking.",
-            "If an over-limit trip is completed, a Traffic Police violation ('Over-Distance Operation (>10 km)') with a ₹500 fine is AUTOMATICALLY recorded and flagged on the Police Dashboard.",
+            "If an over-limit trip is completed, a Traffic Police violation ('Over-Distance Operation (>10 km)') AND a pending_officer_review e-Challan (₹500) are recorded for officer review.",
             "Admins can configure max_auto_distance_km and over_distance_fine_amount anytime under System Settings (/admin).",
         ],
         "links": [
             {"label": "Fare Calculator", "to": "/fare-calculator"},
             {"label": "Prepaid Booking", "to": "/book"},
-            {"label": "Violations Registry", "to": "/police/violations"},
+            {"label": "e-Challan Review", "to": "/police/challans"},
+        ],
+    },
+    "challan_law": {
+        "topic": "challan_law",
+        "title": "e-Challan Legal Framework (MV Act 1988 • CMVR 167 • BSA 2023)",
+        "summary": (
+            "Electronic enforcement is valid only when backed by statutory authority, calibrated devices, "
+            "preserved evidence integrity, human officer verification, and citizen dispute rights."
+        ),
+        "points": [
+            "MV Act 1988 Section 136A & CMVR Rule 167 (G.S.R. 575(E), 11 Aug 2021): Governs electronic monitoring devices, signage, calibration, capture, and notice service.",
+            "Bharatiya Sakshya Adhiniyam, 2023 — Section 63: Admissibility of electronic records supported by SHA-256 integrity hash, device ID, custodian, and timestamp metadata.",
+            "MV Act Section 133 & Human Review: Registered owner ≠ driver automatically; AI/cameras NEVER auto-issue statutory fines — an authorised officer verifies every detection before notice issuance.",
+            "Right to Contest & Non-Compoundable Offences: Citizens have 30 days to dispute online (/challans). Sec. 184/185 cannot be compounded directly online and are referred to court. Official sources: indiacode.nic.in, morth.nic.in, echallan.parivahan.gov.in, karnatakajudiciary.kar.nic.in (no court orders fabricated).",
+        ],
+        "links": [
+            {"label": "Open e-Challan Portal", "to": "/challans"},
+            {"label": "Legal & Compliance Audit", "to": "/police/challan-compliance"},
         ],
     },
 }
@@ -262,6 +280,9 @@ NAV_PAGES: list[dict[str, Any]] = [
     {"aliases": ["login page", "sign in", "login"], "path": "/login", "label": "Sign In / Demo Accounts", "roles": None},
     {"aliases": ["register page", "sign up"], "path": "/register", "label": "Passenger Registration", "roles": None},
     {"aliases": ["driver register", "driver registration"], "path": "/driver-register", "label": "Driver Registration", "roles": None},
+    {"aliases": ["challans portal", "e challan portal", "echallan", "e challan", "challans"], "path": "/challans", "label": "Citizen e-Challan Portal", "roles": None},
+    {"aliases": ["police challans", "challan review"], "path": "/police/challans", "label": "e-Challan Review Queue", "roles": ["police", "admin"]},
+    {"aliases": ["challan compliance", "legal audit"], "path": "/police/challan-compliance", "label": "Legal & Compliance Audit", "roles": ["police", "admin"]},
     {"aliases": ["home page", "landing page"], "path": "/", "label": "Home", "roles": None},
 ]
 
@@ -269,6 +290,7 @@ ROUTE_SPLIT_RE = re.compile(
     r"(?:\bfrom\b\s+)?(?P<pickup>[a-z0-9\s\.\-\(\)]+?)\s+(?:\bto\b|->|→|\btill\b)\s+(?P<drop>[a-z0-9\s\.\-\(\)]+?)(?:\s+(?:now|please|pls|today|night|at\s+night|with|for|right\s+now)\b.*)?$",
     re.IGNORECASE,
 )
+CHALLAN_REF_RE = re.compile(r"\b(SMG-CHL-[A-Z0-9-]+)\b", re.IGNORECASE)
 TRIP_REF_RE = re.compile(r"\b(SMG-TRIP-[A-Z0-9-]+|TKT-SMG-[A-Z0-9-]+)\b", re.IGNORECASE)
 GRIEVANCE_REF_RE = re.compile(r"\b(SMG-CMP-[A-Z0-9-]+)\b", re.IGNORECASE)
 QR_TOKEN_RE = re.compile(r"\b(NMA-[A-Z0-9-]+)\b", re.IGNORECASE)
@@ -365,6 +387,10 @@ def _match_site_knowledge(raw: str, low: str) -> Optional[dict[str, Any]]:
     # 10 km max distance limit & ₹500 fine rule
     if any(k in low for k in ("maximum distance", "max distance", "max km", "10km", "10 km", "distance limit", "over distance fine", "over distance", "fine beyond 10", "limit fine", "beyond 10")):
         return SITE_KNOWLEDGE["distance_limit"]
+
+    # e-Challan legal framework (MV Act 1988, Sec 136A, CMVR Rule 167, BSA Sec 63)
+    if any(k in low for k in ("section 136a", "sec 136a", "136a", "rule 167", "bsa section 63", "bsa 63", "sec 63", "are online challans legal", "challan legal", "court order challan", "contest challan", "mv act", "gsr 575", "compounding")):
+        return SITE_KNOWLEDGE["challan_law"]
 
     # Explicit guide/overview/modules
     if any(k in low for k in ("website guide", "site guide", "about nammaauto", "what is nammaauto", "what is ps 6", "what is ps6", "8 modules", "core modules", "about portal", "about this website")):
@@ -795,6 +821,62 @@ def _handle_bot_message_inner(
             "links": [{"label": "Track in Grievance Portal", "to": "/grievances"}],
             "quick_actions": quick_actions,
         }
+
+    # 1b. e-Challan lookup & pending challan reviews
+    cm = CHALLAN_REF_RE.search(raw)
+    if any(k in low for k in ("pending challan", "challan review", "challan queue")):
+        if role not in ("police", "admin"):
+            return _require_role_card("Shivamogga Traffic Police / Admin", role, quick_actions)
+        rows = conn.execute(
+            "SELECT id, challan_number, status, vehicle_reg_number, mv_section, offence_title, statutory_fine_amount, ai_confidence, location FROM challans WHERE status = 'pending_officer_review' ORDER BY id DESC LIMIT 6"
+        ).fetchall()
+        items = [dict(r) for r in rows]
+        return {
+            "intent": "challan_lookup",
+            "reply": f"There are **{len(items)}** suspected detection(s) awaiting **human officer review** (never auto-issued):",
+            "challans_list": items,
+            "links": [{"label": "Open e-Challan Review Queue", "to": "/police/challans"}],
+            "quick_actions": quick_actions,
+        }
+
+    vm_chl = VEHICLE_REG_RE.search(raw)
+    if cm or ("challan" in low and (vm_chl or any(k in low for k in ("check ", "find ", "lookup ", "search ", "status ", "my ")))):
+        if cm:
+            q_val = cm.group(1).upper()
+            norm_q = q_val
+        elif vm_chl:
+            q_val = vm_chl.group(1).upper()
+            norm_q = re.sub(r"[^A-Z0-9]", "", q_val)
+        else:
+            q_val = ""
+            norm_q = ""
+
+        if norm_q:
+            is_off = role in ("police", "admin")
+            status_clause = "" if is_off else "AND status IN ('issued','contested','under_hearing','referred_to_court','paid_compounded','cancelled_after_hearing')"
+            rows = conn.execute(
+                f"""
+                SELECT id, challan_number, status, vehicle_reg_number, mv_section, offence_title,
+                       statutory_fine_amount, notice_proof_ref, location, incident_at
+                FROM challans
+                WHERE (UPPER(challan_number) = UPPER(?) OR REPLACE(REPLACE(UPPER(vehicle_reg_number),'-',''),' ','') = ?)
+                {status_clause}
+                ORDER BY id DESC LIMIT 6
+                """,
+                (q_val, norm_q),
+            ).fetchall()
+            items = [dict(r) for r in rows]
+            return {
+                "intent": "challan_lookup",
+                "reply": (
+                    f"Found **{len(items)}** e-Challan record(s) for **`{q_val}`**:"
+                    if items
+                    else f"No publicly issued e-Challan found for **`{q_val}`**. (Pending detections remain private to Traffic Police review.)"
+                ),
+                "challans_list": items,
+                "links": [{"label": "Open e-Challan Portal", "to": "/challans"}],
+                "quick_actions": quick_actions,
+            }
 
     # 2. Admin-Only Operations (strictly role == "admin")
     # 2a. Manage / list / activate / deactivate users
