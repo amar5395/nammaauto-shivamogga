@@ -2283,10 +2283,10 @@ export default function TurboBot() {
 
   useEffect(() => {
     if (open) {
-      setTimeout(() => {
+      requestAnimationFrame(() => {
         endRef.current?.scrollIntoView({ behavior: 'smooth' });
         inputRef.current?.focus();
-      }, 60);
+      });
     } else if (ttsSupported) {
       try {
         window.speechSynthesis.cancel();
@@ -2375,9 +2375,7 @@ export default function TurboBot() {
             // ignore
           }
           setListening(false);
-          setTimeout(() => {
-            sendMessageRef.current?.(toSend);
-          }, 150);
+          sendMessageRef.current?.(toSend);
         }
       };
 
@@ -2441,7 +2439,7 @@ export default function TurboBot() {
       if (navTarget && (res?.intent === 'navigate' || res?.auto_navigate)) {
         setTimeout(() => {
           navigate(navTarget);
-        }, 450);
+        }, 120);
       }
     } catch (err) {
       const fallbackText = `Sorry, I couldn't reach the server (${err.message}). Please try again.`;

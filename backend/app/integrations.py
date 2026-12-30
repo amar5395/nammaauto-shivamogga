@@ -18,6 +18,8 @@ import json
 import mimetypes
 import os
 import secrets
+import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -42,16 +44,46 @@ from app.ws import ws_manager
 router = APIRouter()
 
 GEMINI_SYSTEM_PROMPT = (
-    "You are Turbo, the helpful assistant for NammaAuto Shivamogga — an integrated prepaid auto-rickshaw "
-    "booking, verified driver/vehicle registry, and legally defensible e-Challan portal for Shivamogga Traffic Police (PS 6). "
-    "Key facts:\n"
-    "- Maximum authorized single-trip auto distance: 10 km; exceeding 10 km flags a ₹500 over-distance violation "
-    "and a pending_officer_review e-Challan (SMG-10KM).\n"
-    "- Electronic enforcement relies on MV Act 1988 Section 136A, CMVR Rule 167 (G.S.R. 575(E), 11 Aug 2021), "
-    "MV Act Sec. 133 (owner != driver automatically), Sec. 200 (compounding), and BSA 2023 Sec. 63 (SHA-256 evidence records).\n"
-    "- NEVER fabricate bookings, payment confirmations, or court orders. Remind users when actions require the portal UI.\n"
-    "- Reply concisely in English, or in Kannada if the user writes in Kannada."
+    "You are Turbo, the fast assistant for NammaAuto Shivamogga (prepaid auto booking, verified registry, "
+    "and legally defensible e-Challan portal for Shivamogga Traffic Police PS 6). "
+    "Facts: max auto trip distance is 10 km (>10 km flags ₹500 fine & pending_officer_review SMG-10KM e-Challan). "
+    "Law: MV Act 1988 Sec. 136A, 133 (owner != driver), 200 (compounding); CMVR Rule 167 (G.S.R. 575(E)); "
+    "BSA 2023 Sec. 63 (SHA-256 evidence). Never fabricate bookings, payments, or court orders. "
+    "Reply in 1-3 crisp sentences in English (or Kannada if asked in Kannada)."
 )
+
+# Reusable keep-alive HTTP client & short-TTL response cache to slash Turbo latency
+_GEMINI_CLIENT: Optional[httpx.AsyncClient] = None
+_GEMINI_CACHE: "OrderedDict[tuple[str, str], tuple[float, str]]" = OrderedDict()
+_GEMINI_CACHE_TTL_SEC = 600.0
+_GEMINI_CACHE_MAX = 128
+
+
+def _get_gemini_http_client() -> httpx.AsyncClient:
+    global _GEMINI_CLIENT
+    if _GEMINI_CLIENT is None or _GEMINI_CLIENT.is_closed:
+        limits = httpx.Limits(max_keepalive_connections=10, max_connections=20, keepalive_expiry=120.0)
+        _GEMINI_CLIENT = httpx.AsyncClient(timeout=8.0, limits=limits)
+    return _GEMINI_CLIENT
+
+
+def _cache_get(cache_key: tuple[str, str]) -> Optional[str]:
+    entry = _GEMINI_CACHE.get(cache_key)
+    if not entry:
+        return None
+    ts, val = entry
+    if time.monotonic() - ts > _GEMINI_CACHE_TTL_SEC:
+        _GEMINI_CACHE.pop(cache_key, None)
+        return None
+    _GEMINI_CACHE.move_to_end(cache_key)
+    return val
+
+
+def _cache_set(cache_key: tuple[str, str], val: str) -> None:
+    _GEMINI_CACHE[cache_key] = (time.monotonic(), val)
+    _GEMINI_CACHE.move_to_end(cache_key)
+    while len(_GEMINI_CACHE) > _GEMINI_CACHE_MAX:
+        _GEMINI_CACHE.popitem(last=False)
 
 
 def _gen_ref(prefix: str) -> str:
@@ -156,27 +188,43 @@ async def gemini_answer_fallback(
     api_key = config.get_gemini_api_key()
     if not api_key:
         return None
+    norm_msg = " ".join((message or "").lower().split())
+    cache_key = (role or "guest", norm_msg)
+    cached = _cache_get(cache_key)
+    if cached:
+        return cached
+
     model = config.get_gemini_model()
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    ctx_text = json.dumps(context or {}, default=str)
-    prompt = f"User role: {role}\nContext: {ctx_text}\nUser question: {message}"
+    prompt = f"Role: {role}\nQuestion: {message}"
+    gen_cfg: dict[str, Any] = {"temperature": 0.2, "maxOutputTokens": 180}
+    use_zero_think = model.startswith("gemini-3") or model.startswith("gemini-2.5")
+    if use_zero_think:
+        gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+
     payload = {
         "system_instruction": {"parts": [{"text": GEMINI_SYSTEM_PROMPT}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 320},
+        "generationConfig": gen_cfg,
     }
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        client = _get_gemini_http_client()
+        resp = await client.post(url, params={"key": api_key}, json=payload)
+        if resp.status_code == 400 and use_zero_think:
+            # Graceful retry for models that don't support thinkingBudget
+            gen_cfg.pop("thinkingConfig", None)
             resp = await client.post(url, params={"key": api_key}, json=payload)
-            if resp.status_code != 200:
-                return None
-            data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                return None
-            parts = candidates[0].get("content", {}).get("parts") or []
-            text = "".join(p.get("text", "") for p in parts).strip()
-            return text or None
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        if not candidates:
+            return None
+        parts = candidates[0].get("content", {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts).strip()
+        if text:
+            _cache_set(cache_key, text)
+        return text or None
     except Exception:
         return None
 
