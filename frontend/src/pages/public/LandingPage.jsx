@@ -234,7 +234,7 @@ export default function LandingPage() {
                       Live Approved Fare Snapshot
                     </p>
                     <h2 className="text-lg font-extrabold text-slate-900">
-                      {fare?.label || 'Shivamogga Standard Tariff'}
+                      {fare?.label || '2027 standardized prepaid system'}
                     </h2>
                   </div>
                   <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700">

@@ -388,7 +388,7 @@ def seed_database() -> None:
                 night_surcharge_pct, night_start_hour, night_end_hour,
                 waiting_per_min, luggage_fee, prepaid_fee, is_active,
                 effective_from, notes, created_by, created_at
-            ) VALUES (3, '2026 Standardized Prepaid Tariff', 35.0, 1.5, 16.0, 50.0, 22, 5, 1.5, 10.0, 5.0, 1, '2026-01-01', 'Active Shivamogga Traffic Police prepaid standardized fare schedule.', ?, ?)
+            ) VALUES (3, '2027 standardized prepaid system', 35.0, 1.5, 16.0, 50.0, 22, 5, 1.5, 10.0, 5.0, 1, '2026-01-01', 'Active Shivamogga Traffic Police prepaid standardized fare schedule.', ?, ?)
             """,
             (police_actor["id"], _ts_offset(days=45)),
         )
@@ -683,7 +683,7 @@ def seed_database() -> None:
             action="fare_rule_published",
             entity_type="fare_rule",
             entity_id=3,
-            details={"version": 3, "label": "2026 Standardized Prepaid Tariff", "minimum_fare": 35.0, "per_km_rate": 16.0},
+            details={"version": 3, "label": "2027 standardized prepaid system", "minimum_fare": 35.0, "per_km_rate": 16.0},
         )
         log_audit(
             conn,
