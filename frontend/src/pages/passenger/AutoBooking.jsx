@@ -44,6 +44,10 @@ export default function AutoBooking() {
   const [pickupOpt, setPickupOpt] = useState(null);
   const [dropOpt, setDropOpt] = useState(null);
   const [luggageCount, setLuggageCount] = useState(0);
+  const [pickupApproachM, setPickupApproachM] = useState(() => {
+    const raw = Number(searchParams.get('approach') || 0);
+    return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
+  });
   const [isNight, setIsNight] = useState(false);
   const [notes, setNotes] = useState('');
 
@@ -250,6 +254,7 @@ export default function AutoBooking() {
           drop_name: dropOpt.name,
           wait_minutes: 0,
           luggage_count: Number(luggageCount) || 0,
+          pickup_approach_m: Math.max(0, Number(pickupApproachM) || 0),
           is_night: isNight,
         });
         if (active) setFareEstimate(res);
@@ -264,7 +269,7 @@ export default function AutoBooking() {
       active = false;
       clearTimeout(timer);
     };
-  }, [pickupOpt, dropOpt, luggageCount, isNight]);
+  }, [pickupOpt, dropOpt, luggageCount, pickupApproachM, isNight]);
 
   // Listen to live WebSocket updates for the confirmed trip
   const refreshTrip = useCallback(async (tripId) => {
@@ -318,6 +323,7 @@ export default function AutoBooking() {
         stand_id: pickupOpt.standId || undefined,
         wait_minutes: 0,
         luggage_count: Number(luggageCount) || 0,
+        pickup_approach_m: Math.max(0, Number(pickupApproachM) || 0),
         is_night: Boolean(isNight),
         notes: notes.trim() || undefined,
       });
@@ -683,6 +689,62 @@ export default function AutoBooking() {
                 </div>
               )}
 
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="label-text mb-0 flex items-center gap-1">
+                    <MapPin className="h-3 w-3 text-sky-600" />
+                    Distance from Exact Pickup (Approach Fee)
+                  </label>
+                  <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                    {pickupApproachM <= Number(fareRule?.pickup_free_distance_m ?? 100)
+                      ? 'Free Zone'
+                      : `${pickupApproachM} m`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { m: 0, label: 'At pickup (₹0)' },
+                    { m: 250, label: '250 m (+₹5)' },
+                    { m: 500, label: '500 m (+₹10)' },
+                    { m: 750, label: '750 m (+₹15)' },
+                    { m: 1000, label: '1 km (+₹20)' },
+                    { m: 1500, label: '1.5 km (+₹30)' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.m}
+                      type="button"
+                      onClick={() => setPickupApproachM(opt.m)}
+                      className={cn(
+                        'rounded-full border px-2.5 py-1 text-[10px] font-bold transition',
+                        Number(pickupApproachM) === opt.m
+                          ? 'border-navy-900 bg-navy-900 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-sky-50 hover:border-sky-300'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    max="10000"
+                    step="50"
+                    value={pickupApproachM}
+                    onChange={(e) => setPickupApproachM(Math.max(0, Number(e.target.value) || 0))}
+                    className="input-field py-1.5 text-xs"
+                    placeholder="Meters away from pickup (e.g. 250)"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-500 shrink-0">meters</span>
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Free up to {fareRule?.pickup_free_distance_m ?? 100} m; thereafter{' '}
+                  <strong>₹{fareRule?.pickup_fee_per_step ?? 5} per {fareRule?.pickup_fee_step_m ?? 250} m</strong>{' '}
+                  (max ₹{fareRule?.pickup_fee_max ?? 75}) so the driver can reach your exact spot.
+                </p>
+              </div>
+
               <div className="pt-2 border-t border-slate-100">
                 <label className="label-text flex items-center gap-1">
                   <Briefcase className="h-3 w-3" />
@@ -808,6 +870,14 @@ export default function AutoBooking() {
                         {formatINR(fareEstimate.prepaid_fee)}
                       </span>
                     </div>
+                    {Number(fareEstimate.pickup_convenience_fee || 0) > 0 && (
+                      <div className="flex justify-between text-sky-800 font-semibold">
+                        <span>
+                          Pickup Convenience Fee ({Math.round(fareEstimate.pickup_approach_m || pickupApproachM)} m)
+                        </span>
+                        <span>+{formatINR(fareEstimate.pickup_convenience_fee)}</span>
+                      </div>
+                    )}
                     {Number(fareEstimate.night_surcharge || 0) > 0 && (
                       <div className="flex justify-between text-amber-800 font-semibold">
                         <span>Night Surcharge</span>

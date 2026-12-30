@@ -72,6 +72,30 @@ const SETTING_META = {
     inputType: 'number',
     step: '1',
   },
+  pickup_free_distance_m: {
+    label: 'Pickup Free Zone Distance (meters)',
+    hint: 'No driver approach convenience fee is charged within this distance.',
+    inputType: 'number',
+    step: '25',
+  },
+  pickup_fee_step_m: {
+    label: 'Pickup Fee Distance Slab (meters)',
+    hint: 'Each slab beyond the free zone adds the configured convenience fee (default: 250 m).',
+    inputType: 'number',
+    step: '50',
+  },
+  pickup_fee_per_step: {
+    label: 'Pickup Convenience Fee per Slab (₹)',
+    hint: 'Small convenience fee charged per slab for the driver to reach the exact pickup spot.',
+    inputType: 'number',
+    step: '1',
+  },
+  pickup_fee_max: {
+    label: 'Pickup Convenience Fee Max Cap (₹)',
+    hint: 'Maximum cap for pickup approach convenience fee.',
+    inputType: 'number',
+    step: '5',
+  },
 };
 
 export default function AdminPage() {

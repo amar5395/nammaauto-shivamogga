@@ -36,6 +36,7 @@ import PoliceGrievancesPage from './pages/police/PoliceGrievancesPage';
 import ReportsAnalyticsPage from './pages/police/ReportsAnalyticsPage';
 import PoliceChallansPage from './pages/police/PoliceChallansPage';
 import ChallanCompliancePage from './pages/police/ChallanCompliancePage';
+import LiveTrackingPage from './pages/police/LiveTrackingPage';
 import AdminPage from './pages/admin/AdminPage';
 
 function QrAliasRoute() {
@@ -195,6 +196,14 @@ export default function App() {
         element={
           <ProtectedRoute roles={['police', 'admin']}>
             <ChallanCompliancePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/police/live-tracking"
+        element={
+          <ProtectedRoute roles={['police', 'admin']}>
+            <LiveTrackingPage />
           </ProtectedRoute>
         }
       />

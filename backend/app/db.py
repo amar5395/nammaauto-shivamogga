@@ -507,6 +507,10 @@ def init_db() -> None:
             ("over_limit_flag", "INTEGER NOT NULL DEFAULT 0"),
             ("excess_distance_km", "REAL NOT NULL DEFAULT 0"),
             ("over_distance_fine", "REAL NOT NULL DEFAULT 0"),
+            ("pickup_approach_m", "REAL NOT NULL DEFAULT 0"),
+            ("pickup_convenience_fee", "REAL NOT NULL DEFAULT 0"),
+            ("passenger_origin_lat", "REAL"),
+            ("passenger_origin_lng", "REAL"),
         ]:
             if col_name not in existing_trip_cols:
                 conn.execute(f"ALTER TABLE trips ADD COLUMN {col_name} {col_def}")
@@ -541,6 +545,26 @@ def init_db() -> None:
                 "over_distance_fine_amount",
                 str(config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT),
                 "Traffic Police fine (INR) automatically flagged/recorded when an auto exceeds the max distance limit.",
+            ),
+            (
+                "pickup_free_distance_m",
+                str(config.DEFAULT_PICKUP_FREE_DISTANCE_M),
+                "Free distance (meters) from passenger to exact pickup point before approach convenience fee applies.",
+            ),
+            (
+                "pickup_fee_step_m",
+                str(config.DEFAULT_PICKUP_FEE_STEP_M),
+                "Distance slab (meters) for each tiered pickup convenience fee step (e.g. every 250 m).",
+            ),
+            (
+                "pickup_fee_per_step",
+                str(config.DEFAULT_PICKUP_FEE_PER_STEP),
+                "Convenience fee (INR) charged per pickup approach slab (e.g. ₹5 per 250 m beyond free zone).",
+            ),
+            (
+                "pickup_fee_max",
+                str(config.DEFAULT_PICKUP_FEE_MAX),
+                "Maximum cap (INR) for pickup approach convenience fee.",
             ),
             (
                 "portal_title",

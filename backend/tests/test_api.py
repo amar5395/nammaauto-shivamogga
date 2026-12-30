@@ -1162,3 +1162,76 @@ def test_database_immutability_and_verified_backup(client):
     assert client.get("/api/admin/db/backups/..%2F..%2Fnammaauto.db/download", headers=hdr).status_code in (400, 404)
     client.cookies.clear()
 
+
+def test_live_tracking_and_pickup_convenience_fee(client):
+    # 1. Pickup approach convenience fee slabs: 0m=0, 250m=5, 500m=10, 1000m=20, 1500m=30
+    base_req = {
+        "pickup_lat": 13.9325,
+        "pickup_lng": 75.5681,
+        "drop_lat": 13.9675,
+        "drop_lng": 75.5788,
+        "is_night": False,
+    }
+    f0 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 0}).json()
+    f250 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 250}).json()
+    f500 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 500}).json()
+    f1000 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 1000}).json()
+    f1500 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 1500}).json()
+
+    assert f0["pickup_convenience_fee"] == 0.0
+    assert f250["pickup_convenience_fee"] == 5.0
+    assert f500["pickup_convenience_fee"] == 10.0
+    assert f1000["pickup_convenience_fee"] == 20.0
+    assert f1500["pickup_convenience_fee"] == 30.0
+    assert round(f250["total_fare"] - f0["total_fare"], 2) == 5.0
+    assert round(f1000["total_fare"] - f0["total_fare"], 2) == 20.0
+
+    # 2. Booking persists pickup_approach_m and pickup_convenience_fee
+    pax = _login(client, "passenger@shivamogga.demo")
+    pax_hdr = _auth_header(pax["access_token"])
+    bk = client.post(
+        "/api/bookings",
+        headers=pax_hdr,
+        json={
+            "pickup_name": "City Bus Stand (KSRTC)",
+            "pickup_lat": 13.9325,
+            "pickup_lng": 75.5681,
+            "drop_name": "JNNCE Campus Stand",
+            "drop_lat": 13.9675,
+            "drop_lng": 75.5788,
+            "pickup_approach_m": 500,
+            "is_night": False,
+        },
+    )
+    assert bk.status_code == 200
+    trip = bk.json()
+    assert trip["pickup_approach_m"] == 500.0
+    assert trip["pickup_convenience_fee"] == 10.0
+    assert trip["final_fare"] == f500["total_fare"]
+
+    # 3. RBAC: passenger cannot view police live tracking board
+    assert client.get("/api/police/live-tracking", headers=pax_hdr).status_code == 403
+    client.cookies.clear()
+
+    # 4. Driver pushes live GPS location
+    drv = _login(client, "driver1@shivamogga.demo")
+    drv_hdr = _auth_header(drv["access_token"])
+    loc = client.post("/api/driver/location", headers=drv_hdr, json={"lat": 13.9341, "lng": 75.5699})
+    assert loc.status_code == 200
+    assert loc.json()["ok"] is True
+    assert loc.json()["lat"] == 13.9341
+    client.cookies.clear()
+
+    # 5. Police live tracking board returns online autos, customer trips & updated GPS
+    pol = _login(client, "police@shivamogga.demo")
+    pol_hdr = _auth_header(pol["access_token"])
+    trk = client.get("/api/police/live-tracking", headers=pol_hdr)
+    assert trk.status_code == 200
+    body = trk.json()
+    assert body["summary"]["total_online_drivers"] >= 1
+    assert body["summary"]["active_trips"] >= 1
+    assert any(a["lat"] == 13.9341 and a["lng"] == 75.5699 for a in body["online_autos"])
+    assert any(t["trip_ref"] == trip["trip_ref"] and t["passenger_name"] for t in body["active_trips"])
+    client.cookies.clear()
+
+

@@ -226,6 +226,8 @@ def _enrich_trip(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     t["over_limit_flag"] = bool(t.get("over_limit_flag"))
     t["excess_distance_km"] = round(float(t.get("excess_distance_km") or 0.0), 2)
     t["over_distance_fine"] = round(float(t.get("over_distance_fine") or 0.0), 2)
+    t["pickup_approach_m"] = round(float(t.get("pickup_approach_m") or 0.0), 0)
+    t["pickup_convenience_fee"] = round(float(t.get("pickup_convenience_fee") or 0.0), 2)
     t["max_distance_km"] = get_setting_float(conn, "max_auto_distance_km", config.DEFAULT_MAX_AUTO_DISTANCE_KM)
     try:
         t["rejected_driver_ids"] = json.loads(t.get("rejected_driver_ids") or "[]")
@@ -286,6 +288,8 @@ def _build_receipt_dict(trip: dict[str, Any]) -> dict[str, Any]:
         "luggage_count": trip["luggage_count"],
         "luggage_charge": trip["luggage_charge"],
         "prepaid_fee": trip["prepaid_fee"],
+        "pickup_approach_m": round(float(trip.get("pickup_approach_m") or 0.0), 0),
+        "pickup_convenience_fee": round(float(trip.get("pickup_convenience_fee") or 0.0), 2),
         "night_surcharge": trip["night_surcharge"],
         "is_night": trip["is_night"],
         "estimated_fare": trip["estimated_fare"],
@@ -564,6 +568,9 @@ class FareCalculateRequest(BaseModel):
     wait_minutes: float = 0.0
     luggage_count: int = 0
     is_night: Optional[bool] = None
+    pickup_approach_m: Optional[float] = None
+    passenger_lat: Optional[float] = None
+    passenger_lng: Optional[float] = None
 
 
 class BookingRequest(BaseModel):
@@ -579,6 +586,9 @@ class BookingRequest(BaseModel):
     is_night: Optional[bool] = None
     preferred_driver_id: Optional[int] = None
     notes: Optional[str] = ""
+    pickup_approach_m: Optional[float] = None
+    passenger_lat: Optional[float] = None
+    passenger_lng: Optional[float] = None
 
 
 class TripRejectRequest(BaseModel):
@@ -836,6 +846,9 @@ def api_calculate_fare(payload: FareCalculateRequest):
             wait_minutes=payload.wait_minutes,
             luggage_count=payload.luggage_count,
             is_night=payload.is_night,
+            pickup_approach_m=payload.pickup_approach_m,
+            passenger_lat=payload.passenger_lat,
+            passenger_lng=payload.passenger_lng,
         )
     if payload.pickup_name:
         result["pickup_name"] = payload.pickup_name
@@ -1454,6 +1467,9 @@ async def create_booking(
             wait_minutes=payload.wait_minutes,
             luggage_count=payload.luggage_count,
             is_night=payload.is_night,
+            pickup_approach_m=payload.pickup_approach_m,
+            passenger_lat=payload.passenger_lat,
+            passenger_lng=payload.passenger_lng,
         )
         candidates = smart_match_drivers(
             conn,
@@ -1477,9 +1493,11 @@ async def create_booking(
                 distance_charge, wait_minutes, waiting_charge, luggage_count,
                 luggage_charge, prepaid_fee, night_surcharge, is_night,
                 estimated_fare, final_fare, over_limit_flag, excess_distance_km,
-                over_distance_fine, status, matching_score,
+                over_distance_fine, pickup_approach_m, pickup_convenience_fee,
+                passenger_origin_lat, passenger_origin_lng,
+                status, matching_score,
                 notes, requested_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?, ?)
             """,
             (
                 trip_ref,
@@ -1514,6 +1532,10 @@ async def create_booking(
                 1 if calc["exceeds_max_distance"] else 0,
                 calc["excess_distance_km"],
                 calc["over_distance_fine"],
+                calc["pickup_approach_m"],
+                calc["pickup_convenience_fee"],
+                payload.passenger_lat,
+                payload.passenger_lng,
                 match_score,
                 payload.notes or "",
                 now,
@@ -3265,6 +3287,9 @@ class BotPayAndTicketRequest(BaseModel):
     is_night: Optional[bool] = None
     payment_method: str = "upi"
     notes: Optional[str] = "Booked via NammaBot Assistant"
+    pickup_approach_m: Optional[float] = None
+    passenger_lat: Optional[float] = None
+    passenger_lng: Optional[float] = None
 
 
 @app.post("/api/bot/message")
@@ -3318,6 +3343,9 @@ async def bot_pay_and_ticket(
             wait_minutes=payload.wait_minutes,
             luggage_count=payload.luggage_count,
             is_night=payload.is_night,
+            pickup_approach_m=payload.pickup_approach_m,
+            passenger_lat=payload.passenger_lat,
+            passenger_lng=payload.passenger_lng,
         )
         candidates = smart_match_drivers(
             conn,
@@ -3340,7 +3368,9 @@ async def bot_pay_and_ticket(
                 distance_charge, wait_minutes, waiting_charge, luggage_count,
                 luggage_charge, prepaid_fee, night_surcharge, is_night,
                 estimated_fare, final_fare, over_limit_flag, excess_distance_km,
-                over_distance_fine, payment_status, payment_method,
+                over_distance_fine, pickup_approach_m, pickup_convenience_fee,
+                passenger_origin_lat, passenger_origin_lng,
+                payment_status, payment_method,
                 payment_ref, paid_at, ticket_code, status, matching_score,
                 notes, requested_at, updated_at
             ) VALUES (
@@ -3350,7 +3380,7 @@ async def bot_pay_and_ticket(
                 ?, ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?, ?,
-                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 'paid', ?,
                 ?, ?, ?, 'requested', ?,
                 ?, ?, ?
@@ -3389,6 +3419,10 @@ async def bot_pay_and_ticket(
                 1 if calc["exceeds_max_distance"] else 0,
                 calc["excess_distance_km"],
                 calc["over_distance_fine"],
+                calc["pickup_approach_m"],
+                calc["pickup_convenience_fee"],
+                payload.passenger_lat,
+                payload.passenger_lng,
                 pay_method,
                 payment_ref,
                 now,
@@ -3513,6 +3547,174 @@ async def bot_pay_and_ticket(
 app.include_router(challans_router)
 app.include_router(integrations_router)
 app.include_router(db_admin_router)
+
+
+# ---------------------------------------------------------------------------
+# Live Auto-Rickshaw & Active Trip Tracking (Traffic Police Portal)
+# ---------------------------------------------------------------------------
+
+class DriverLocationUpdateRequest(BaseModel):
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    driver_id: Optional[int] = None
+
+
+@app.post("/api/driver/location")
+async def update_driver_location(
+    payload: DriverLocationUpdateRequest,
+    user: dict[str, Any] = Depends(require_roles("driver", "admin")),
+):
+    now = utc_now_iso()
+    with db_session() as conn:
+        if user["role"] == "driver":
+            drv = conn.execute("SELECT * FROM drivers WHERE user_id = ?", (user["id"],)).fetchone()
+        elif payload.driver_id:
+            drv = conn.execute("SELECT * FROM drivers WHERE id = ?", (payload.driver_id,)).fetchone()
+        else:
+            raise HTTPException(status_code=400, detail="driver_id required for admin updates.")
+        if not drv:
+            raise HTTPException(status_code=404, detail="Driver profile not found.")
+        conn.execute(
+            "UPDATE drivers SET current_lat = ?, current_lng = ?, updated_at = ? WHERE id = ?",
+            (payload.lat, payload.lng, now, drv["id"]),
+        )
+        evt_payload = {
+            "driver_id": drv["id"],
+            "driver_code": drv["driver_code"],
+            "lat": payload.lat,
+            "lng": payload.lng,
+            "updated_at": now,
+        }
+    await ws_manager.broadcast("driver_location_updated", evt_payload)
+    return {"ok": True, **evt_payload}
+
+
+@app.get("/api/police/live-tracking")
+def police_live_tracking(user: dict[str, Any] = Depends(require_roles("police", "admin"))):
+    """
+    Officer-only live tracking feed showing every online auto-rickshaw on board
+    together with active trips of every registered customer.
+    """
+    active_statuses = ("requested", "accepted", "arrived", "in_progress")
+    with db_session() as conn:
+        warning_days = get_setting_int(conn, "permit_warning_days", config.DEFAULT_PERMIT_WARNING_DAYS)
+        online_rows = conn.execute(
+            """
+            SELECT
+                d.id AS driver_id, d.driver_code, d.qr_token, d.registration_status,
+                d.is_online, d.current_lat, d.current_lng, d.rating_avg, d.updated_at,
+                u.full_name AS driver_name, u.phone AS driver_phone,
+                v.id AS vehicle_id, v.vehicle_reg_number, v.vehicle_type, v.status AS vehicle_status,
+                p.valid_until AS permit_expiry, p.status AS permit_stored_status,
+                s.id AS stand_id, s.name AS stand_name, s.area AS stand_area,
+                s.lat AS stand_lat, s.lng AS stand_lng
+            FROM drivers d
+            JOIN users u ON u.id = d.user_id
+            LEFT JOIN vehicles v ON v.driver_id = d.id
+            LEFT JOIN permits p ON p.vehicle_id = v.id
+            LEFT JOIN auto_stands s ON s.id = COALESCE(d.current_stand_id, d.home_stand_id)
+            WHERE d.is_online = 1
+            ORDER BY d.id ASC
+            """
+        ).fetchall()
+
+        active_trip_rows = conn.execute(
+            f"""
+            {TRIP_SELECT_SQL}
+            WHERE t.status IN (?, ?, ?, ?)
+            ORDER BY t.updated_at DESC, t.id DESC
+            """,
+            active_statuses,
+        ).fetchall()
+        active_trips = [_enrich_trip(conn, r) for r in active_trip_rows]
+
+        # Also pull recent completed trips for quick registered customer history context
+        trip_by_driver: dict[int, dict[str, Any]] = {}
+        for t in active_trips:
+            did = t.get("driver_id")
+            if did and did not in trip_by_driver:
+                trip_by_driver[int(did)] = t
+
+        online_autos: list[dict[str, Any]] = []
+        on_trip_count = 0
+        for row in online_rows:
+            d = dict(row)
+            lat = d.get("current_lat") if d.get("current_lat") is not None else d.get("stand_lat")
+            lng = d.get("current_lng") if d.get("current_lng") is not None else d.get("stand_lng")
+            if lat is None or lng is None:
+                lat, lng = 13.9299, 75.5681
+            p_status, p_days = compute_permit_status(
+                d.get("permit_expiry"),
+                "suspended" if d.get("registration_status") == "suspended" else (d.get("permit_stored_status") or "active"),
+                warning_days,
+            )
+            cur_trip = trip_by_driver.get(int(d["driver_id"]))
+            if cur_trip:
+                on_trip_count += 1
+            online_autos.append(
+                {
+                    "driver_id": d["driver_id"],
+                    "driver_code": d["driver_code"],
+                    "driver_name": d["driver_name"],
+                    "driver_phone": d["driver_phone"],
+                    "qr_token": d["qr_token"],
+                    "photo_url": f"/api/public/driver-photo/{d['driver_code']}",
+                    "registration_status": d["registration_status"],
+                    "rating_avg": round(float(d.get("rating_avg") or 4.5), 1),
+                    "vehicle_id": d.get("vehicle_id"),
+                    "vehicle_reg_number": d.get("vehicle_reg_number"),
+                    "vehicle_type": d.get("vehicle_type") or "Auto Rickshaw",
+                    "permit_status": p_status,
+                    "permit_expiry": d.get("permit_expiry"),
+                    "permit_days_left": p_days,
+                    "stand_name": d.get("stand_name") or "Shivamogga Central",
+                    "stand_area": d.get("stand_area") or "Shivamogga",
+                    "lat": round(float(lat), 6),
+                    "lng": round(float(lng), 6),
+                    "telemetry_source": "simulated_demo_gps" if d.get("current_lat") is not None else "stand_anchor",
+                    "on_trip": bool(cur_trip),
+                    "active_trip": (
+                        {
+                            "id": cur_trip["id"],
+                            "trip_ref": cur_trip["trip_ref"],
+                            "status": cur_trip["status"],
+                            "passenger_id": cur_trip["passenger_id"],
+                            "passenger_name": cur_trip.get("passenger_name") or "Registered Citizen",
+                            "passenger_phone": cur_trip.get("passenger_phone") or "",
+                            "pickup_name": cur_trip["pickup_name"],
+                            "pickup_lat": cur_trip["pickup_lat"],
+                            "pickup_lng": cur_trip["pickup_lng"],
+                            "drop_name": cur_trip["drop_name"],
+                            "drop_lat": cur_trip["drop_lat"],
+                            "drop_lng": cur_trip["drop_lng"],
+                            "distance_km": cur_trip["distance_km"],
+                            "final_fare": cur_trip["final_fare"],
+                            "pickup_approach_m": cur_trip.get("pickup_approach_m", 0),
+                            "pickup_convenience_fee": cur_trip.get("pickup_convenience_fee", 0),
+                            "over_limit_flag": cur_trip.get("over_limit_flag", False),
+                            "requested_at": cur_trip["requested_at"],
+                        }
+                        if cur_trip
+                        else None
+                    ),
+                    "updated_at": d["updated_at"],
+                }
+            )
+
+        awaiting_trips = [t for t in active_trips if not t.get("driver_id")]
+        return {
+            "summary": {
+                "total_online_drivers": len(online_autos),
+                "on_trip_drivers": on_trip_count,
+                "idle_drivers": len(online_autos) - on_trip_count,
+                "active_trips": len(active_trips),
+                "awaiting_driver_trips": len(awaiting_trips),
+            },
+            "online_autos": online_autos,
+            "active_trips": active_trips,
+            "checked_at": utc_now_iso(),
+            "telemetry_note": "Simulated demo GPS positions anchored around Shivamogga stands until live mobile GPS apps push /api/driver/location.",
+        }
 
 # ---------------------------------------------------------------------------
 # WebSocket Real-time Channel

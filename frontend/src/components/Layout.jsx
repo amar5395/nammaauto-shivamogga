@@ -145,6 +145,7 @@ const NAV_BY_ROLE = {
   ],
   police: [
     { label: 'Command Center', to: '/police', icon: LayoutDashboard, end: true },
+    { label: 'Live Tracking', to: '/police/live-tracking', icon: Navigation },
     { label: 'Registrations', to: '/police/registrations', icon: Users },
     { label: 'Permits & Vehicles', to: '/police/permits', icon: FileBadge2 },
     { label: 'Fare Management', to: '/police/fares', icon: IndianRupee },
@@ -158,6 +159,7 @@ const NAV_BY_ROLE = {
   ],
   admin: [
     { label: 'Command Center', to: '/police', icon: LayoutDashboard, end: true },
+    { label: 'Live Tracking', to: '/police/live-tracking', icon: Navigation },
     { label: 'Registrations', to: '/police/registrations', icon: Users },
     { label: 'Permits & Vehicles', to: '/police/permits', icon: FileBadge2 },
     { label: 'Fare Management', to: '/police/fares', icon: IndianRupee },

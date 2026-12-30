@@ -261,10 +261,11 @@ export default function PoliceDashboard() {
         <StatCard
           label="Drivers Online Now"
           value={onlineDrivers}
-          sublabel="Available across authorized stands"
+          sublabel="Click to view live autos & customer trips →"
           icon={Radio}
           tone="sky"
           trend={connected ? 'Live' : undefined}
+          onClick={() => navigate('/police/live-tracking')}
         />
         <StatCard
           label="Prepaid Bookings & Trips"

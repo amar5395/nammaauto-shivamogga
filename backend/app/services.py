@@ -85,7 +85,63 @@ def get_active_fare_rule(conn: sqlite3.Connection) -> dict[str, Any]:
     out["over_distance_fine_amount"] = get_setting_float(
         conn, "over_distance_fine_amount", config.DEFAULT_OVER_DISTANCE_FINE_AMOUNT
     )
+    out["pickup_free_distance_m"] = get_setting_float(
+        conn, "pickup_free_distance_m", config.DEFAULT_PICKUP_FREE_DISTANCE_M
+    )
+    out["pickup_fee_step_m"] = get_setting_float(
+        conn, "pickup_fee_step_m", config.DEFAULT_PICKUP_FEE_STEP_M
+    )
+    out["pickup_fee_per_step"] = get_setting_float(
+        conn, "pickup_fee_per_step", config.DEFAULT_PICKUP_FEE_PER_STEP
+    )
+    out["pickup_fee_max"] = get_setting_float(
+        conn, "pickup_fee_max", config.DEFAULT_PICKUP_FEE_MAX
+    )
     return out
+
+
+def calculate_pickup_convenience_fee(
+    conn: sqlite3.Connection,
+    pickup_approach_m: float = 0.0,
+) -> dict[str, Any]:
+    """
+    Transparent tiered driver approach / pickup convenience fee.
+    Default slab:
+      - 0 to 100 m      : ₹0 (Free zone)
+      - 101 to 250 m    : ₹5
+      - 251 to 500 m    : ₹10
+      - 501 to 750 m    : ₹15
+      - 751 to 1,000 m  : ₹20
+      - > 1,000 m       : ₹5 per 250 m slab (rounded up), capped at pickup_fee_max (₹75)
+    """
+    dist_m = max(0.0, float(pickup_approach_m or 0.0))
+    free_m = max(0.0, get_setting_float(conn, "pickup_free_distance_m", config.DEFAULT_PICKUP_FREE_DISTANCE_M))
+    step_m = max(50.0, get_setting_float(conn, "pickup_fee_step_m", config.DEFAULT_PICKUP_FEE_STEP_M))
+    per_step = max(0.0, get_setting_float(conn, "pickup_fee_per_step", config.DEFAULT_PICKUP_FEE_PER_STEP))
+    max_fee = max(per_step, get_setting_float(conn, "pickup_fee_max", config.DEFAULT_PICKUP_FEE_MAX))
+
+    if dist_m <= free_m:
+        fee = 0.0
+        tier = f"Free zone (≤{int(free_m)} m)"
+    else:
+        steps = max(1, int(math.ceil(dist_m / step_m)))
+        fee = min(max_fee, round(steps * per_step, 2))
+        low = int((steps - 1) * step_m)
+        high = int(steps * step_m)
+        if fee >= max_fee:
+            tier = f"Max capped slab (>{int(free_m)} m • ₹{fee:.0f} cap)"
+        else:
+            tier = f"{low + 1}–{high} m slab ({steps} × ₹{per_step:.0f})"
+
+    return {
+        "pickup_approach_m": round(dist_m, 0),
+        "pickup_free_distance_m": round(free_m, 0),
+        "pickup_fee_step_m": round(step_m, 0),
+        "pickup_fee_per_step": round(per_step, 2),
+        "pickup_fee_max": round(max_fee, 2),
+        "pickup_convenience_fee": round(fee, 2),
+        "pickup_fee_tier": tier,
+    }
 
 
 def is_night_hour(hour: int, start_hour: int, end_hour: int) -> bool:
@@ -105,6 +161,9 @@ def calculate_fare(
     luggage_count: int = 0,
     is_night: Optional[bool] = None,
     fare_rule: Optional[dict[str, Any]] = None,
+    pickup_approach_m: Optional[float] = None,
+    passenger_lat: Optional[float] = None,
+    passenger_lng: Optional[float] = None,
 ) -> dict[str, Any]:
     rule = fare_rule or get_active_fare_rule(conn)
     road_factor = get_setting_float(
@@ -148,13 +207,28 @@ def calculate_fare(
     subtotal_for_night = min_fare + distance_charge + waiting_charge
     night_surcharge = round(subtotal_for_night * (night_pct / 100.0), 2) if night_flag else 0.0
 
+    # Distance-based pickup approach convenience fee (from passenger GPS or explicit meters)
+    effective_approach_m = 0.0
+    approach_source = "none"
+    if pickup_approach_m is not None and float(pickup_approach_m) > 0:
+        effective_approach_m = float(pickup_approach_m)
+        approach_source = "manual_or_gps"
+    elif passenger_lat is not None and passenger_lng is not None:
+        raw_m = haversine_km(float(passenger_lat), float(passenger_lng), float(pickup_lat), float(pickup_lng)) * 1000.0
+        effective_approach_m = round(raw_m, 0)
+        approach_source = "gps"
+
+    approach = calculate_pickup_convenience_fee(conn, effective_approach_m)
+    pickup_convenience_fee = approach["pickup_convenience_fee"]
+
     total_fare = round(
         min_fare
         + distance_charge
         + waiting_charge
         + luggage_charge
         + prepaid_fee
-        + night_surcharge,
+        + night_surcharge
+        + pickup_convenience_fee,
         2,
     )
 
@@ -193,6 +267,14 @@ def calculate_fare(
         "luggage_count": lug_cnt,
         "luggage_charge": luggage_charge,
         "prepaid_fee": round(prepaid_fee, 2),
+        "pickup_approach_m": approach["pickup_approach_m"],
+        "pickup_convenience_fee": pickup_convenience_fee,
+        "pickup_fee_tier": approach["pickup_fee_tier"],
+        "pickup_free_distance_m": approach["pickup_free_distance_m"],
+        "pickup_fee_step_m": approach["pickup_fee_step_m"],
+        "pickup_fee_per_step": approach["pickup_fee_per_step"],
+        "pickup_fee_max": approach["pickup_fee_max"],
+        "pickup_approach_source": approach_source,
         "night_surcharge_pct": round(night_pct, 1),
         "night_surcharge": night_surcharge,
         "total_fare": total_fare,
@@ -920,6 +1002,7 @@ def generate_trip_receipt_pdf(receipt: dict[str, Any]) -> bytes:
         ["Waiting Charge", f"{receipt.get('wait_minutes', 0):.1f} min waiting", f"{receipt['waiting_charge']:.2f}"],
         ["Luggage Fee", f"{receipt.get('luggage_count', 0)} piece(s)", f"{receipt['luggage_charge']:.2f}"],
         ["Prepaid Booth Fee", "Fixed booth facilitation fee", f"{receipt['prepaid_fee']:.2f}"],
+        ["Pickup Convenience Fee", f"{int(receipt.get('pickup_approach_m', 0))} m driver approach" if float(receipt.get("pickup_convenience_fee", 0) or 0) > 0 else "At pickup (free zone)", f"{float(receipt.get('pickup_convenience_fee', 0) or 0):.2f}"],
         ["Night Surcharge", "Applied" if receipt.get("is_night") else "Not applicable (daytime)", f"{receipt['night_surcharge']:.2f}"],
         ["TOTAL STANDARDIZED FARE", f"Fare Rule v{receipt['fare_rule_version']}", f"₹ {receipt['final_fare']:.2f}"],
     ]

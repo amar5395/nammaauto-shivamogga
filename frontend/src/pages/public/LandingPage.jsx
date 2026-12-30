@@ -34,6 +34,7 @@ export default function LandingPage() {
 
   const [pickup, setPickup] = useState(null);
   const [drop, setDrop] = useState(null);
+  const [approachM, setApproachM] = useState(0);
   const [estimate, setEstimate] = useState(null);
   const [estimating, setEstimating] = useState(false);
 
@@ -122,6 +123,7 @@ export default function LandingPage() {
         drop_lng: drop.lng,
         pickup_name: pickup.name,
         drop_name: drop.name,
+        pickup_approach_m: approachM,
       })
       .then((res) => {
         if (active) setEstimate(res);
@@ -135,7 +137,7 @@ export default function LandingPage() {
     return () => {
       active = false;
     };
-  }, [pickup, drop]);
+  }, [pickup, drop, approachM]);
 
   const maxKm = Number(fareRule?.max_distance_km ?? 10);
   const fineAmt = Number(fareRule?.over_distance_fine_amount ?? 500);
@@ -156,6 +158,7 @@ export default function LandingPage() {
       plng: String(pickup.lng),
       dlat: String(drop.lat),
       dlng: String(drop.lng),
+      approach: String(approachM),
     });
     navigate(`/book?${params.toString()}`);
   };
@@ -324,6 +327,32 @@ export default function LandingPage() {
                 </button>
               </div>
 
+              {/* Driver Approach Convenience Fee Selector */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  Distance to Pickup:
+                </span>
+                {[
+                  { m: 0, label: '0 m (₹0)' },
+                  { m: 250, label: '250 m (+₹5)' },
+                  { m: 500, label: '500 m (+₹10)' },
+                  { m: 1000, label: '1 km (+₹20)' },
+                ].map((opt) => (
+                  <button
+                    key={opt.m}
+                    type="button"
+                    onClick={() => setApproachM(opt.m)}
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold transition ${
+                      approachM === opt.m
+                        ? 'border-sky-700 bg-sky-700 text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-sky-300 hover:bg-sky-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
               {/* Live Fare Estimate Preview */}
               {(estimating || estimate) && (
                 <div
@@ -353,6 +382,11 @@ export default function LandingPage() {
                         </div>
                         <p className="text-[11px] text-slate-700">
                           ~{Number(estimate.distance_km).toFixed(2)} km • ~{estimate.est_duration_min} min
+                          {Number(estimate.pickup_convenience_fee) > 0 && (
+                            <span className="ml-1.5 font-semibold text-sky-800">
+                              • Incl. {formatINR(estimate.pickup_convenience_fee)} approach fee ({Math.round(estimate.pickup_approach_m)} m)
+                            </span>
+                          )}
                         </p>
                       </div>
                       <div className="text-right">
