@@ -43,7 +43,7 @@ def get_gemini_api_key() -> str:
 
 
 def get_gemini_model() -> str:
-    return os.environ.get("GEMINI_MODEL", "gemini-2.0-flash").strip() or "gemini-2.0-flash"
+    return os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite").strip() or "gemini-3.1-flash-lite"
 
 
 def get_razorpay_key_id() -> str:

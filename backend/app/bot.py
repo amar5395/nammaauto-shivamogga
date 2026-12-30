@@ -1918,7 +1918,7 @@ def _handle_bot_message_inner(
         }
 
     # 13. Greeting / Help / Role-guided assistant
-    if any(k in low for k in ("hi", "hello", "hey", "namaskara", "help", "guide", "what can you do", "menu")):
+    if re.search(r"\b(hi|hello|hey|namaskara|help|guide|what can you do|menu)\b", low):
         return {
             "intent": "help",
             "reply": (
