@@ -780,10 +780,16 @@ def configure_local_integrations(
     requests originating from localhost (127.0.0.1 / ::1). NEVER returns secret values.
     """
     client_host = request.client.host if request.client else ""
-    if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+    forwarded_headers = (
+        request.headers.get("x-forwarded-for")
+        or request.headers.get("x-real-ip")
+        or request.headers.get("cf-connecting-ip")
+        or request.headers.get("forwarded")
+    )
+    if forwarded_headers or client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
         raise HTTPException(
             status_code=403,
-            detail="Saving API keys from the UI is restricted to localhost (127.0.0.1) only.",
+            detail="Saving API keys from the UI is restricted to direct localhost (127.0.0.1) only.",
         )
 
     updates: dict[str, str] = {}
