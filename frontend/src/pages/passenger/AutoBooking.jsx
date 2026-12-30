@@ -696,7 +696,7 @@ export default function AutoBooking() {
                     Distance from Exact Pickup (Approach Fee)
                   </label>
                   <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-bold text-sky-800">
-                    {pickupApproachM <= Number(fareRule?.pickup_free_distance_m ?? 100)
+                    {pickupApproachM < Number(fareRule?.pickup_free_distance_m ?? 500)
                       ? 'Free Zone'
                       : `${pickupApproachM} m`}
                   </span>
@@ -704,11 +704,11 @@ export default function AutoBooking() {
                 <div className="flex flex-wrap gap-1.5">
                   {[
                     { m: 0, label: 'At pickup (₹0)' },
-                    { m: 250, label: '250 m (+₹5)' },
-                    { m: 500, label: '500 m (+₹10)' },
-                    { m: 750, label: '750 m (+₹15)' },
-                    { m: 1000, label: '1 km (+₹20)' },
-                    { m: 1500, label: '1.5 km (+₹30)' },
+                    { m: 250, label: '250 m (₹0)' },
+                    { m: 500, label: '500 m (+₹5)' },
+                    { m: 750, label: '750 m (+₹10)' },
+                    { m: 1000, label: '1 km (+₹15)' },
+                    { m: 1500, label: '1.5 km (+₹25)' },
                   ].map((opt) => (
                     <button
                       key={opt.m}
@@ -739,7 +739,7 @@ export default function AutoBooking() {
                   <span className="text-[11px] font-semibold text-slate-500 shrink-0">meters</span>
                 </div>
                 <p className="text-[10px] text-slate-500">
-                  Free up to {fareRule?.pickup_free_distance_m ?? 100} m; thereafter{' '}
+                  Free under {fareRule?.pickup_free_distance_m ?? 500} m (including 250 m); starting at {fareRule?.pickup_free_distance_m ?? 500} m,{' '}
                   <strong>₹{fareRule?.pickup_fee_per_step ?? 5} per {fareRule?.pickup_fee_step_m ?? 250} m</strong>{' '}
                   (max ₹{fareRule?.pickup_fee_max ?? 75}) so the driver can reach your exact spot.
                 </p>

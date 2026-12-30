@@ -107,12 +107,12 @@ def calculate_pickup_convenience_fee(
     """
     Transparent tiered driver approach / pickup convenience fee.
     Default slab:
-      - 0 to 100 m      : ₹0 (Free zone)
-      - 101 to 250 m    : ₹5
-      - 251 to 500 m    : ₹10
-      - 501 to 750 m    : ₹15
-      - 751 to 1,000 m  : ₹20
-      - > 1,000 m       : ₹5 per 250 m slab (rounded up), capped at pickup_fee_max (₹75)
+      - 0 to <500 m (incl. 250 m) : ₹0 (Free zone)
+      - 500 to 749 m              : ₹5
+      - 750 to 999 m              : ₹10
+      - 1,000 to 1,249 m (1 km)   : ₹15
+      - 1,500 m (1.5 km)          : ₹25
+      - Every additional 250 m    : +₹5, capped at pickup_fee_max (₹75)
     """
     dist_m = max(0.0, float(pickup_approach_m or 0.0))
     free_m = max(0.0, get_setting_float(conn, "pickup_free_distance_m", config.DEFAULT_PICKUP_FREE_DISTANCE_M))
@@ -120,18 +120,20 @@ def calculate_pickup_convenience_fee(
     per_step = max(0.0, get_setting_float(conn, "pickup_fee_per_step", config.DEFAULT_PICKUP_FEE_PER_STEP))
     max_fee = max(per_step, get_setting_float(conn, "pickup_fee_max", config.DEFAULT_PICKUP_FEE_MAX))
 
-    if dist_m <= free_m:
+    if dist_m < free_m:
         fee = 0.0
-        tier = f"Free zone (≤{int(free_m)} m)"
+        tier = f"Free zone (<{int(free_m)} m)"
     else:
-        steps = max(1, int(math.ceil(dist_m / step_m)))
+        # First paid slab starts at free_m (e.g. 500 m -> ₹5), then +₹5 per 250 m
+        billable_m = max(1.0, dist_m - max(0.0, free_m - step_m))
+        steps = max(1, int(math.floor((dist_m - free_m) / step_m)) + 1)
         fee = min(max_fee, round(steps * per_step, 2))
-        low = int((steps - 1) * step_m)
-        high = int(steps * step_m)
+        low = int(free_m + (steps - 1) * step_m)
+        high = int(free_m + steps * step_m - 1)
         if fee >= max_fee:
-            tier = f"Max capped slab (>{int(free_m)} m • ₹{fee:.0f} cap)"
+            tier = f"Max capped slab (≥{int(free_m)} m • ₹{fee:.0f} cap)"
         else:
-            tier = f"{low + 1}–{high} m slab ({steps} × ₹{per_step:.0f})"
+            tier = f"{low}–{high} m slab ({steps} × ₹{per_step:.0f})"
 
     return {
         "pickup_approach_m": round(dist_m, 0),

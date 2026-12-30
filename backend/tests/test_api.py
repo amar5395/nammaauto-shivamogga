@@ -1164,7 +1164,7 @@ def test_database_immutability_and_verified_backup(client):
 
 
 def test_live_tracking_and_pickup_convenience_fee(client):
-    # 1. Pickup approach convenience fee slabs: 0m=0, 250m=5, 500m=10, 1000m=20, 1500m=30
+    # 1. Pickup approach convenience fee slabs: <500m free (0m=0, 250m=0), starts at 500m=5, 750m=10, 1000m=15, 1500m=25
     base_req = {
         "pickup_lat": 13.9325,
         "pickup_lng": 75.5681,
@@ -1175,16 +1175,19 @@ def test_live_tracking_and_pickup_convenience_fee(client):
     f0 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 0}).json()
     f250 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 250}).json()
     f500 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 500}).json()
+    f750 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 750}).json()
     f1000 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 1000}).json()
     f1500 = client.post("/api/fares/calculate", json={**base_req, "pickup_approach_m": 1500}).json()
 
     assert f0["pickup_convenience_fee"] == 0.0
-    assert f250["pickup_convenience_fee"] == 5.0
-    assert f500["pickup_convenience_fee"] == 10.0
-    assert f1000["pickup_convenience_fee"] == 20.0
-    assert f1500["pickup_convenience_fee"] == 30.0
-    assert round(f250["total_fare"] - f0["total_fare"], 2) == 5.0
-    assert round(f1000["total_fare"] - f0["total_fare"], 2) == 20.0
+    assert f250["pickup_convenience_fee"] == 0.0
+    assert f500["pickup_convenience_fee"] == 5.0
+    assert f750["pickup_convenience_fee"] == 10.0
+    assert f1000["pickup_convenience_fee"] == 15.0
+    assert f1500["pickup_convenience_fee"] == 25.0
+    assert round(f250["total_fare"] - f0["total_fare"], 2) == 0.0
+    assert round(f500["total_fare"] - f0["total_fare"], 2) == 5.0
+    assert round(f1000["total_fare"] - f0["total_fare"], 2) == 15.0
 
     # 2. Booking persists pickup_approach_m and pickup_convenience_fee
     pax = _login(client, "passenger@shivamogga.demo")
@@ -1206,7 +1209,7 @@ def test_live_tracking_and_pickup_convenience_fee(client):
     assert bk.status_code == 200
     trip = bk.json()
     assert trip["pickup_approach_m"] == 500.0
-    assert trip["pickup_convenience_fee"] == 10.0
+    assert trip["pickup_convenience_fee"] == 5.0
     assert trip["final_fare"] == f500["total_fare"]
 
     # 3. RBAC: passenger cannot view police live tracking board

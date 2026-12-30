@@ -334,9 +334,9 @@ export default function LandingPage() {
                 </span>
                 {[
                   { m: 0, label: '0 m (₹0)' },
-                  { m: 250, label: '250 m (+₹5)' },
-                  { m: 500, label: '500 m (+₹10)' },
-                  { m: 1000, label: '1 km (+₹20)' },
+                  { m: 250, label: '250 m (₹0)' },
+                  { m: 500, label: '500 m (+₹5)' },
+                  { m: 1000, label: '1 km (+₹15)' },
                 ].map((opt) => (
                   <button
                     key={opt.m}
