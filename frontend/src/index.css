@@ -567,6 +567,67 @@
   animation: turbo-ring 1.3s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Turbo AI Ambient Aurora & Orb Lighting                                     */
+/* -------------------------------------------------------------------------- */
+@keyframes turbo-aurora-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes turbo-glow-breathe {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.turbo-aurora-ring {
+  background: conic-gradient(
+    from 0deg,
+    #f59e0b,
+    #fde047,
+    #10b981,
+    #38bdf8,
+    #818cf8,
+    #f59e0b
+  );
+  animation: turbo-aurora-spin 4.2s linear infinite;
+}
+
+.turbo-aurora-ring-fast {
+  animation-duration: 1.4s;
+}
+
+.turbo-ambient-glow {
+  background: radial-gradient(
+    circle,
+    rgba(245, 158, 11, 0.55) 0%,
+    rgba(16, 185, 129, 0.34) 38%,
+    rgba(56, 189, 248, 0.24) 62%,
+    transparent 78%
+  );
+  filter: blur(14px);
+  animation: turbo-glow-breathe 3.2s ease-in-out infinite;
+}
+
+.turbo-panel-glow {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.85),
+    0 0 36px -6px rgba(56, 189, 248, 0.32),
+    0 0 48px -10px rgba(245, 158, 11, 0.32),
+    0 28px 65px -14px rgba(9, 26, 43, 0.48),
+    0 4px 14px rgba(9, 26, 43, 0.14);
+}
+
 /* Respect reduced motion accessibility preference */
 @media (prefers-reduced-motion: reduce) {
   .float-slow,
@@ -577,6 +638,8 @@
   .turbo-speed-line,
   .turbo-hover-speed,
   .turbo-wave-bar,
+  .turbo-aurora-ring,
+  .turbo-ambient-glow,
   .turbo-ring-pulse,
   .road-dash-track,
   .hologram-strip::after,

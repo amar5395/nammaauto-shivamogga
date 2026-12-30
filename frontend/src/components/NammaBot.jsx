@@ -2490,7 +2490,7 @@ export default function TurboBot() {
       {/* Chat Panel */}
       {open && (
         <div
-          className={`turbo-panel-in glass-surface flex h-[min(640px,calc(100vh-96px))] w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-white/80 shadow-[0_28px_65px_-14px_rgba(9,26,43,0.45),0_4px_14px_rgba(9,26,43,0.12)] ${
+          className={`turbo-panel-in turbo-panel-glow glass-surface flex h-[min(640px,calc(100vh-96px))] w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-white/80 ${
             botPos ? '' : 'absolute bottom-[calc(100%+12px)] right-0'
           }`}
           style={panelStyle}
@@ -3036,63 +3036,79 @@ export default function TurboBot() {
         </div>
       )}
 
-      {/* Floating Turbo Icon-Only 3D Launcher (Single click: toggle • Double-click & hold: drag anywhere) */}
-      <button
-        ref={launcherRef}
-        type="button"
-        onClick={handleLauncherClick}
-        onPointerDown={handleLauncherPointerDown}
-        onPointerMove={handleLauncherPointerMove}
-        onPointerUp={handleLauncherPointerUp}
-        onPointerCancel={handleLauncherPointerUp}
-        className={`group relative flex h-[60px] w-[60px] sm:h-[64px] sm:w-[64px] select-none touch-none items-center justify-center rounded-full text-white transition-all duration-150 ${
-          isDragging
-            ? 'cursor-grabbing scale-110 ring-4 ring-auto-400 shadow-2xl'
-            : 'cursor-pointer ring-2 ring-auto-400/90 hover:-translate-y-1 hover:scale-105 active:translate-y-0.5'
-        }`}
-        style={{
-          background:
-            'radial-gradient(circle at 30% 25%, #275b91 0%, #0f2942 58%, #071422 100%)',
-          boxShadow: isDragging
-            ? 'inset 0 2px 3px rgba(255,255,255,0.45), 0 0 0 4px rgba(245,158,11,0.35), 0 24px 44px -8px rgba(9,26,43,0.75)'
-            : 'inset 0 2px 2px rgba(255,255,255,0.34), inset 0 -3px 6px rgba(0,0,0,0.45), 0 5px 0 #071422, 0 18px 34px -8px rgba(9,26,43,0.62)',
-        }}
-        aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo — Write or Speak (Double-click & hold to move)'}
-        title="Click to open Turbo • Double-click & hold to move anywhere"
-      >
-        {/* Subtle floating hint pill while dragging */}
-        {isDragging && (
-          <span className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] whitespace-nowrap rounded-full border border-auto-400/60 bg-navy-900/95 px-4 py-1.5 text-xs font-bold text-auto-300 shadow-xl backdrop-blur">
-            Moving Turbo — release anywhere to drop
-          </span>
-        )}
+      {/* Floating Turbo Icon-Only 3D Launcher with Ambient Aurora Lighting */}
+      <div className="group relative flex h-[60px] w-[60px] sm:h-[64px] sm:w-[64px] items-center justify-center">
+        {/* Soft breathing ambient light bloom behind Turbo */}
+        <span
+          aria-hidden="true"
+          className={`turbo-ambient-glow pointer-events-none absolute -inset-5 rounded-full transition-opacity duration-300 ${
+            isDragging || listening || sending ? 'opacity-100 scale-110' : 'opacity-85 group-hover:opacity-100'
+          }`}
+        />
+        {/* Rotating AI conic aurora light ring */}
+        <span
+          aria-hidden="true"
+          className={`turbo-aurora-ring pointer-events-none absolute -inset-[3.5px] rounded-full opacity-95 shadow-[0_0_22px_rgba(245,158,11,0.55),0_0_32px_rgba(56,189,248,0.42)] transition-all duration-200 ${
+            isDragging || listening || sending ? 'turbo-aurora-ring-fast -inset-[4.5px]' : 'group-hover:-inset-[4.5px]'
+          }`}
+        />
+        <button
+          ref={launcherRef}
+          type="button"
+          onClick={handleLauncherClick}
+          onPointerDown={handleLauncherPointerDown}
+          onPointerMove={handleLauncherPointerMove}
+          onPointerUp={handleLauncherPointerUp}
+          onPointerCancel={handleLauncherPointerUp}
+          className={`relative z-10 flex h-full w-full select-none touch-none items-center justify-center rounded-full text-white transition-all duration-150 ${
+            isDragging
+              ? 'cursor-grabbing scale-110 shadow-2xl'
+              : 'cursor-pointer hover:-translate-y-0.5 hover:scale-105 active:translate-y-0.5'
+          }`}
+          style={{
+            background:
+              'radial-gradient(circle at 30% 25%, #2a639c 0%, #0f2942 58%, #071422 100%)',
+            boxShadow: isDragging
+              ? 'inset 0 2px 3px rgba(255,255,255,0.5), 0 0 24px rgba(245,158,11,0.65), 0 24px 44px -8px rgba(9,26,43,0.75)'
+              : 'inset 0 2px 2px rgba(255,255,255,0.38), inset 0 -3px 6px rgba(0,0,0,0.45), 0 4px 0 #071422, 0 14px 28px -8px rgba(9,26,43,0.62)',
+          }}
+          aria-label={open ? 'Close Turbo AI Copilot' : 'Open Turbo — Write or Speak (Double-click & hold to move)'}
+          title="Click to open Turbo • Double-click & hold to move anywhere"
+        >
+          {/* Subtle floating hint pill while dragging */}
+          {isDragging && (
+            <span className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] whitespace-nowrap rounded-full border border-auto-400/60 bg-navy-900/95 px-4 py-1.5 text-xs font-bold text-auto-300 shadow-xl backdrop-blur">
+              Moving Turbo — release anywhere to drop
+            </span>
+          )}
 
-        {/* Subtle hover-only tooltip floating left/right depending on edge */}
-        {!open && !isDragging && (
-          <span
-            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl border border-white/15 bg-navy-900/95 px-3 py-1.5 text-[11px] font-bold text-white opacity-0 shadow-xl backdrop-blur transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 ${
-              alignLeft
-                ? 'left-[calc(100%+12px)] -translate-x-1'
-                : 'right-[calc(100%+12px)] translate-x-1'
-            }`}
-          >
-            Click: Open • Double-click &amp; hold: Move
-          </span>
-        )}
+          {/* Subtle hover-only tooltip floating left/right depending on edge */}
+          {!open && !isDragging && (
+            <span
+              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl border border-white/15 bg-navy-900/95 px-3 py-1.5 text-[11px] font-bold text-white opacity-0 shadow-xl backdrop-blur transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 ${
+                alignLeft
+                  ? 'left-[calc(100%+16px)] -translate-x-1'
+                  : 'right-[calc(100%+16px)] translate-x-1'
+              }`}
+            >
+              Click: Open • Double-click &amp; hold: Move
+            </span>
+          )}
 
-        {open ? (
-          <X className="h-6 w-6 text-auto-400" />
-        ) : (
-          <TurboAutoIcon className="h-8 w-11" idle glow />
-        )}
+          {open ? (
+            <X className="h-6 w-6 text-auto-400" />
+          ) : (
+            <TurboAutoIcon className="h-8 w-11" idle glow />
+          )}
 
-        {!open && (
-          <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-navy-950 bg-emerald-400" />
-          </span>
-        )}
-      </button>
+          {!open && (
+            <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-navy-950 bg-emerald-400" />
+            </span>
+          )}
+        </button>
+      </div>
     </div>
   );
 }
