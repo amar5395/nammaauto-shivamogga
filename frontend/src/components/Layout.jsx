@@ -45,72 +45,63 @@ export function BrandLogo({ compact = false, light = false }) {
   return (
     <div className="flex items-center gap-2.5">
       <div
-        className="relative flex h-11 w-11 shrink-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-orange-300/90 shadow-sm"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-orange-300/80 shadow-sm"
         style={{
-          background: 'linear-gradient(155deg, #fff1df 0%, #ffd8ad 55%, #ffc78a 100%)',
+          background: 'linear-gradient(145deg, #fff2e0 0%, #ffd8ad 100%)',
         }}
         aria-label="nammaAuto logo"
       >
+        {/* Sleek geometric front-facing auto-rickshaw icon (yellow canopy + green body) */}
         <svg
-          viewBox="0 0 64 44"
+          viewBox="0 0 32 32"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          className="h-7 w-10 -mt-1 drop-shadow-[0_1px_1px_rgba(15,41,66,0.18)]"
+          className="h-[26px] w-[26px]"
           aria-hidden="true"
         >
-          {/* Yellow Auto Canopy (Top) */}
+          {/* Side mirrors */}
+          <path d="M5.5 14H8.2M23.8 14H26.5" stroke="#0F2942" strokeWidth="1.9" strokeLinecap="round" />
+          <circle cx="4.8" cy="14" r="1.2" fill="#0F2942" />
+          <circle cx="27.2" cy="14" r="1.2" fill="#0F2942" />
+
+          {/* Yellow Top Canopy */}
           <path
-            d="M14 21V13C14 8.8 17.4 6 21.6 6H40C44.1 6 47.4 8.8 49 13.2L51.5 21H14Z"
+            d="M8.5 15.5V10.8C8.5 7.6 11.4 5.2 16 5.2C20.6 5.2 23.5 7.6 23.5 10.8V15.5H8.5Z"
             fill="#FACC15"
             stroke="#0F2942"
-            strokeWidth="2.2"
+            strokeWidth="1.9"
             strokeLinejoin="round"
           />
-          {/* Roof highlight */}
-          <path d="M20 9.2H40.2" stroke="#FEF9C3" strokeWidth="2.2" strokeLinecap="round" />
-
-          {/* Windshield */}
+          {/* Windshield glass */}
           <path
-            d="M38 10.5H44.5C45.8 10.5 46.7 11.4 47.2 12.9L49 19.4H38V10.5Z"
+            d="M10.8 14.5V11.2C10.8 9.4 12.6 8.2 16 8.2C19.4 8.2 21.2 9.4 21.2 11.2V14.5H10.8Z"
             fill="#E0F2FE"
             stroke="#0F2942"
-            strokeWidth="1.7"
+            strokeWidth="1.5"
             strokeLinejoin="round"
           />
-          {/* Passenger side bay */}
-          <path
-            d="M18.5 10.5H33.5V19.4H18.5V10.5Z"
-            fill="#0F2942"
-            fillOpacity="0.16"
-            stroke="#0F2942"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          <line x1="25.5" y1="10.5" x2="25.5" y2="19.4" stroke="#0F2942" strokeWidth="1.5" />
+          {/* Wiper accent */}
+          <path d="M16 14.2L18.4 10.8" stroke="#0F2942" strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
 
-          {/* Green Lower Auto Body (Bottom) */}
+          {/* Green Lower Body & Fenders */}
           <path
-            d="M11 21H52C54.8 21 56.5 23 56.5 25.8V30.5C56.5 32.3 55 33.4 53.2 33.4H13.5C11.7 33.4 10.3 32 10.3 30.2V22.5C10.3 21.6 10.5 21 11 21Z"
+            d="M7 17.8C7 16.4 8.1 15.5 9.5 15.5H22.5C23.9 15.5 25 16.4 25 17.8V21.5C25 22.9 23.9 24 22.5 24H9.5C8.1 24 7 22.9 7 21.5V17.8Z"
             fill="#16A34A"
             stroke="#0F2942"
-            strokeWidth="2"
+            strokeWidth="1.9"
             strokeLinejoin="round"
           />
-          {/* Thin yellow waist stripe */}
-          <rect x="12" y="23.4" width="41" height="2.4" rx="1.2" fill="#FDE047" />
+          {/* Center nose headlight */}
+          <circle cx="16" cy="19.8" r="2.3" fill="#FEF08A" stroke="#0F2942" strokeWidth="1.4" />
+          {/* Left & right turn indicators */}
+          <circle cx="10.4" cy="19.8" r="1" fill="#FDE047" />
+          <circle cx="21.6" cy="19.8" r="1" fill="#FDE047" />
 
-          {/* Headlight */}
-          <circle cx="55.1" cy="25.2" r="2.6" fill="#FEF08A" stroke="#0F2942" strokeWidth="1.2" />
-
-          {/* Rear & Front Wheels */}
-          <circle cx="20.5" cy="34.8" r="5.6" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.4" />
-          <circle cx="20.5" cy="34.8" r="2" fill="#CBD5E1" />
-          <circle cx="47.5" cy="34.8" r="5.6" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.4" />
-          <circle cx="47.5" cy="34.8" r="2" fill="#CBD5E1" />
+          {/* Wheels */}
+          <rect x="8.2" y="23.8" width="3.8" height="3.8" rx="1.6" fill="#0F2942" />
+          <rect x="20" y="23.8" width="3.8" height="3.8" rx="1.6" fill="#0F2942" />
+          <rect x="14.2" y="24" width="3.6" height="4.4" rx="1.7" fill="#0F2942" />
         </svg>
-        <span className="-mt-0.5 text-[6px] font-black leading-none tracking-tight text-navy-950">
-          nammaAuto
-        </span>
       </div>
       {!compact && (
         <div className="min-w-0 leading-tight">
