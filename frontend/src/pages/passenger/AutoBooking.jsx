@@ -657,6 +657,9 @@ export default function AutoBooking() {
                 value={pickupOpt}
                 onChange={setPickupOpt}
                 pinColor="text-emerald-600"
+                allowCurrentLocation
+                allowMapPick
+                mapMode="pickup"
                 required
               />
 
@@ -668,6 +671,8 @@ export default function AutoBooking() {
                 value={dropOpt}
                 onChange={setDropOpt}
                 pinColor="text-red-600"
+                allowMapPick
+                mapMode="drop"
                 required
               />
 

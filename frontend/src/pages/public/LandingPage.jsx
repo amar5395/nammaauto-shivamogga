@@ -258,6 +258,9 @@ export default function LandingPage() {
                 value={pickup}
                 onChange={setPickup}
                 pinColor="text-emerald-600"
+                allowCurrentLocation
+                allowMapPick
+                mapMode="pickup"
                 required
               />
 
@@ -287,6 +290,8 @@ export default function LandingPage() {
                 value={drop}
                 onChange={setDrop}
                 pinColor="text-auto-500"
+                allowMapPick
+                mapMode="drop"
                 required
               />
 
