@@ -211,7 +211,6 @@ function getBubblePrompts(role) {
     'Try booking an auto',
     'Fare calculation',
     'Verify auto by QR',
-    'Check e-Challan status',
     'Speak your task!',
   ];
 }

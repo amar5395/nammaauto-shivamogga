@@ -65,7 +65,6 @@ const NAV_BY_ROLE = {
   public: [
     { label: 'Portal Home', to: '/', icon: Home, end: true },
     { label: 'Verify Auto QR', to: '/verify', icon: QrCode },
-    { label: 'e-Challan Portal', to: '/challans', icon: Gavel },
     { label: 'Fare Calculator', to: '/fare-calculator', icon: Calculator },
     { label: 'Auto Stands Map', to: '/stands', icon: MapPin },
     { label: 'Report Grievance', to: '/grievances', icon: MessageSquareWarning },
@@ -77,7 +76,6 @@ const NAV_BY_ROLE = {
     { label: 'Fare Calculator', to: '/fare-calculator', icon: Calculator },
     { label: 'My Trips & Receipts', to: '/trips', icon: History },
     { label: 'Verify Auto QR', to: '/verify', icon: QrCode },
-    { label: 'e-Challan Portal', to: '/challans', icon: Gavel },
     { label: 'Grievances / Safety', to: '/grievances', icon: MessageSquareWarning },
   ],
   driver: [
