@@ -18,8 +18,12 @@ def get_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(str(config.DB_PATH), timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA busy_timeout = 10000;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
+    conn.execute("PRAGMA cache_size = -16000;")
+    conn.execute("PRAGMA trusted_schema = OFF;")
     return conn
 
 
@@ -570,6 +574,54 @@ def init_db() -> None:
             """,
             (max_km, fine_amt, max_km),
         )
+
+        # Performance composite indexes for hottest queries
+        composite_indexes = [
+            "CREATE INDEX IF NOT EXISTS idx_trips_status_req ON trips(status, requested_at)",
+            "CREATE INDEX IF NOT EXISTS idx_trips_over_limit ON trips(over_limit_flag)",
+            "CREATE INDEX IF NOT EXISTS idx_challans_status_created ON challans(status, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_challans_reg_num ON challans(vehicle_reg_number)",
+            "CREATE INDEX IF NOT EXISTS idx_ev_logs_challan_created ON challan_evidence_logs(challan_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_grievances_status_created ON grievances(status, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_violations_driver_status ON violations(driver_id, status)",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read)",
+        ]
+        for idx_sql in composite_indexes:
+            conn.execute(idx_sql)
+
+        # Real DB-level immutability triggers (append-only audit & evidence custody logs)
+        immutability_triggers = [
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
+            BEFORE UPDATE ON audit_logs
+            BEGIN
+                SELECT RAISE(ABORT, 'audit_logs is append-only and cannot be modified');
+            END;
+            """,
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
+            BEFORE DELETE ON audit_logs
+            BEGIN
+                SELECT RAISE(ABORT, 'audit_logs is append-only and cannot be deleted');
+            END;
+            """,
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_evidence_logs_no_update
+            BEFORE UPDATE ON challan_evidence_logs
+            BEGIN
+                SELECT RAISE(ABORT, 'challan_evidence_logs is append-only and cannot be modified');
+            END;
+            """,
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_evidence_logs_no_delete
+            BEFORE DELETE ON challan_evidence_logs
+            BEGIN
+                SELECT RAISE(ABORT, 'challan_evidence_logs is append-only and cannot be deleted');
+            END;
+            """,
+        ]
+        for trg_sql in immutability_triggers:
+            conn.execute(trg_sql)
 
 
 def get_setting(conn: sqlite3.Connection, key: str, default: str = "") -> str:

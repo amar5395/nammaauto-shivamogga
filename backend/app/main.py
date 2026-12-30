@@ -62,6 +62,7 @@ from app.integrations import (
     gemini_answer_fallback,
     router as integrations_router,
 )
+from app.db_admin import router as db_admin_router
 from app.seed import seed_database
 from app.services import (
     calculate_fare,
@@ -3506,9 +3507,10 @@ async def bot_pay_and_ticket(
     }
 
 
-# Mount Legally Defensible e-Challan & Optional Integrations Routers BEFORE SPA catch-all
+# Mount Legally Defensible e-Challan, Integrations & DB Hardening Routers BEFORE SPA catch-all
 app.include_router(challans_router)
 app.include_router(integrations_router)
+app.include_router(db_admin_router)
 
 # ---------------------------------------------------------------------------
 # WebSocket Real-time Channel

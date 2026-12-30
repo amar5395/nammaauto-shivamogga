@@ -16,6 +16,9 @@ import {
   CloudUpload,
   Wifi,
   Lock,
+  HardDrive,
+  Download,
+  Activity,
 } from 'lucide-react';
 import api, { buildQuery } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -32,6 +35,7 @@ const TABS = [
   { id: 'audit', label: 'Audit Trail', icon: ScrollText },
   { id: 'settings', label: 'System Settings', icon: Settings },
   { id: 'integrations', label: 'API Integrations', icon: PlugZap },
+  { id: 'database', label: 'Database Health', icon: HardDrive },
 ];
 
 const SETTING_META = {
@@ -99,6 +103,39 @@ export default function AdminPage() {
   });
   const [savingIntegrations, setSavingIntegrations] = useState(false);
 
+  const [dbHealth, setDbHealth] = useState(null);
+  const [dbBackups, setDbBackups] = useState([]);
+  const [dbBusy, setDbBusy] = useState('');
+
+  const handleCreateBackup = async () => {
+    setDbBusy('backup');
+    try {
+      const res = await api.post('/api/admin/db/backup', {});
+      if (res?.ok) {
+        toast.success(`Verified backup created (${res.size_kb} KB)`);
+      } else {
+        toast.warning('Backup created but integrity check returned a warning.');
+      }
+      await loadTab();
+    } catch (err) {
+      toast.error(err.message || 'Failed to create verified backup');
+    } finally {
+      setDbBusy('');
+    }
+  };
+
+  const handleDownloadBackup = async (filename) => {
+    setDbBusy(filename);
+    try {
+      await api.download(`/api/admin/db/backups/${encodeURIComponent(filename)}/download`, filename);
+      toast.success(`Downloaded ${filename}`);
+    } catch (err) {
+      toast.error(err.message || 'Backup download failed');
+    } finally {
+      setDbBusy('');
+    }
+  };
+
   const handleSaveIntegrationKeys = async (e) => {
     e.preventDefault();
     const payloadKeys = {};
@@ -163,6 +200,13 @@ export default function AdminPage() {
       } else if (activeTab === 'integrations') {
         const res = await api.get('/api/integrations/status');
         setIntegrations(res);
+      } else if (activeTab === 'database' && isAdmin) {
+        const [healthRes, backupsRes] = await Promise.all([
+          api.get('/api/admin/db/health'),
+          api.get('/api/admin/db/backups'),
+        ]);
+        setDbHealth(healthRes);
+        setDbBackups(backupsRes?.backups || []);
       }
     } catch (err) {
       toast.error(err.message || `Failed to load ${activeTab}`);
@@ -807,6 +851,235 @@ export default function AdminPage() {
               </div>
             </>
           )}
+        </div>
+      )}
+      {/* Tab Content: Database Health */}
+      {activeTab === 'database' && (
+        <div className="space-y-5">
+          {!isAdmin ? (
+            <div className="civic-card rounded-xl text-sm text-amber-800 bg-amber-50 p-4 flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 shrink-0" />
+              Administrator privileges are required to view SQLite health diagnostics and manage verified backups.
+            </div>
+          ) : loading && !dbHealth ? (
+            <div className="civic-card-3d p-6">
+              <LoadingSpinner label="Running SQLite integrity & diagnostics check…" />
+            </div>
+          ) : dbHealth ? (
+            <>
+              <div className="civic-card-3d p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border border-emerald-200 bg-gradient-to-r from-emerald-50/70 via-white to-slate-50">
+                <div className="flex items-start gap-3">
+                  <div className="icon-cube-3d flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 border border-emerald-200 text-emerald-700">
+                    <Database className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-extrabold text-slate-900">
+                        {dbHealth.engine} v{dbHealth.sqlite_version}
+                      </h2>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
+                          dbHealth.integrity_ok
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-red-50 text-red-700 border-red-200'
+                        }`}
+                      >
+                        <Activity className="h-3 w-3" />
+                        {dbHealth.integrity_ok ? 'Integrity OK' : `Issue: ${dbHealth.integrity_message}`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Hardened local database with WAL journaling, strict foreign keys, composite query indexes, append-only immutability triggers, and atomic online backups.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={dbBusy === 'backup'}
+                  onClick={handleCreateBackup}
+                  className="btn-emerald py-2 px-4 text-xs self-start sm:self-center shrink-0"
+                >
+                  <Save className="h-4 w-4" />
+                  {dbBusy === 'backup' ? 'Backing up…' : 'Create Verified Backup'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {[
+                  {
+                    label: 'Integrity Check',
+                    value: dbHealth.integrity_ok ? 'OK' : 'WARN',
+                    sub: dbHealth.integrity_message,
+                    tone: dbHealth.integrity_ok ? 'text-emerald-700' : 'text-red-700',
+                  },
+                  {
+                    label: 'FK Violations',
+                    value: String(dbHealth.foreign_key_violations),
+                    sub: 'foreign_keys = ON',
+                    tone: dbHealth.foreign_key_violations === 0 ? 'text-emerald-700' : 'text-red-700',
+                  },
+                  {
+                    label: 'Immutability Triggers',
+                    value: `${dbHealth.immutability_triggers_count} Active`,
+                    sub: 'Append-only logs',
+                    tone: 'text-navy-900',
+                  },
+                  {
+                    label: 'Journal Mode',
+                    value: String(dbHealth.journal_mode).toUpperCase(),
+                    sub: `sync=${dbHealth.synchronous} • ${dbHealth.busy_timeout_ms}ms`,
+                    tone: 'text-sky-700',
+                  },
+                  {
+                    label: 'Indexes / Tables',
+                    value: `${dbHealth.indexes_count} / ${dbHealth.tables_count}`,
+                    sub: `${dbHealth.total_rows} total rows`,
+                    tone: 'text-violet-700',
+                  },
+                  {
+                    label: 'DB / WAL Size',
+                    value: `${dbHealth.db_size_kb} KB`,
+                    sub: `WAL: ${dbHealth.wal_size_kb} KB`,
+                    tone: 'text-slate-900',
+                  },
+                ].map((stat) => (
+                  <div key={stat.label} className="civic-card-3d p-4 space-y-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {stat.label}
+                    </div>
+                    <div className={`text-xl font-extrabold ${stat.tone}`}>{stat.value}</div>
+                    <div className="text-[11px] text-slate-500 truncate" title={stat.sub}>
+                      {stat.sub}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Active Immutability Triggers */}
+              <div className="civic-card-3d p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                      <Lock className="h-4 w-4 text-emerald-600" />
+                      Active Database-Level Immutability Triggers
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Blocks UPDATE and DELETE operations directly inside SQLite on audit trails and e-Challan evidence logs.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(dbHealth.immutability_triggers || []).map((trg) => (
+                    <span
+                      key={trg}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-mono text-[11px] font-bold text-emerald-800"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {trg}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Table Row Counts */}
+              <div className="civic-card-3d p-5 space-y-3">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Table Row Counts ({dbHealth.tables_count} tables • {dbHealth.total_rows} rows)
+                </h3>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {Object.entries(dbHealth.table_counts || {}).map(([tbl, cnt]) => (
+                    <div
+                      key={tbl}
+                      className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs"
+                    >
+                      <span className="font-mono text-[11px] text-slate-700 truncate" title={tbl}>
+                        {tbl}
+                      </span>
+                      <span className="ml-2 rounded-md bg-white border border-slate-200 px-2 py-0.5 font-bold text-navy-900">
+                        {cnt}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Verified Online Backups */}
+              <div className="civic-card overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Recent Verified Backups ({dbBackups.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Atomic SQLite online snapshots stored in <code className="font-mono">backend/data/backups/</code> (latest 10 retained, gitignored).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={dbBusy === 'backup'}
+                    onClick={handleCreateBackup}
+                    className="btn-secondary text-xs py-1.5 px-3"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    {dbBusy === 'backup' ? 'Creating…' : 'Backup Now'}
+                  </button>
+                </div>
+                {dbBackups.length === 0 ? (
+                  <EmptyState
+                    icon={HardDrive}
+                    title="No backups yet"
+                    description="Click 'Create Verified Backup' to take an atomic online SQLite snapshot with SHA-256 verification."
+                  />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th className="px-5 py-3">Filename</th>
+                          <th className="px-4 py-3">Created</th>
+                          <th className="px-4 py-3">Size</th>
+                          <th className="px-4 py-3">SHA-256</th>
+                          <th className="px-5 py-3 text-right">Download</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {dbBackups.map((bak) => (
+                          <tr key={bak.filename} className="hover:bg-slate-50">
+                            <td className="px-5 py-3 font-mono font-semibold text-navy-900">
+                              {bak.filename}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                              {formatDateTime(bak.created_at)}
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">
+                              {bak.size_kb} KB
+                            </td>
+                            <td
+                              className="px-4 py-3 font-mono text-[11px] text-slate-600"
+                              title={bak.sha256}
+                            >
+                              {bak.sha256 ? `${bak.sha256.slice(0, 16)}…${bak.sha256.slice(-8)}` : '—'}
+                            </td>
+                            <td className="px-5 py-3 text-right">
+                              <button
+                                type="button"
+                                disabled={dbBusy === bak.filename}
+                                onClick={() => handleDownloadBackup(bak.filename)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-xs font-semibold text-navy-900 hover:bg-navy-50"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                {dbBusy === bak.filename ? 'Downloading…' : 'Download'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : null}
         </div>
       )}
     </div>

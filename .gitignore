@@ -13,6 +13,7 @@ __pycache__/
 *.db-shm
 *.sqlite
 *.sqlite3
+backend/data/backups/
 backend/.jwt_secret
 .env
 .env.local

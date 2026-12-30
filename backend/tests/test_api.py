@@ -1097,3 +1097,68 @@ def test_integrations_status_ocr_and_razorpay_hmac(client: TestClient, monkeypat
     assert sb_h.json()["configured"] is False
     assert sb_h.json()["ok"] is False
     client.cookies.clear()
+
+
+def test_database_immutability_and_verified_backup(client):
+    import sqlite3
+    from app.db import db_session
+
+    # 1. Verify database-level append-only triggers block UPDATE and DELETE
+    with db_session() as conn:
+        audit_row = conn.execute("SELECT id FROM audit_logs LIMIT 1").fetchone()
+        assert audit_row is not None
+        aid = audit_row[0]
+
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("UPDATE audit_logs SET action = 'tampered' WHERE id = ?", (aid,))
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("DELETE FROM audit_logs WHERE id = ?", (aid,))
+
+        ev_row = conn.execute("SELECT id FROM challan_evidence_logs LIMIT 1").fetchone()
+        if ev_row is not None:
+            eid = ev_row[0]
+            with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+                conn.execute("UPDATE challan_evidence_logs SET action = 'tampered' WHERE id = ?", (eid,))
+            with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+                conn.execute("DELETE FROM challan_evidence_logs WHERE id = ?", (eid,))
+
+    # 2. RBAC: passenger must get 403 on DB health & backup endpoints
+    pax = _login(client, "passenger@shivamogga.demo")
+    assert client.get("/api/admin/db/health", headers=_auth_header(pax["access_token"])).status_code == 403
+    assert client.post("/api/admin/db/backup", headers=_auth_header(pax["access_token"])).status_code == 403
+    assert client.get("/api/admin/db/backups", headers=_auth_header(pax["access_token"])).status_code == 403
+    client.cookies.clear()
+
+    # 3. Admin DB health diagnostics
+    adm = _login(client, "admin@shivamogga.demo")
+    hdr = _auth_header(adm["access_token"])
+    health_r = client.get("/api/admin/db/health", headers=hdr)
+    assert health_r.status_code == 200
+    h = health_r.json()
+    assert h["integrity_ok"] is True
+    assert h["foreign_key_violations"] == 0
+    assert h["journal_mode"].lower() == "wal"
+    assert h["immutability_triggers_count"] >= 4
+    assert h["indexes_count"] >= 20
+    assert h["tables_count"] >= 20
+    assert h["total_rows"] > 0
+
+    # 4. Atomic online backup creation + SHA-256 verification + listing + download safety
+    bak_r = client.post("/api/admin/db/backup", headers=hdr)
+    assert bak_r.status_code == 200
+    b = bak_r.json()
+    assert b["ok"] is True
+    assert b["integrity_ok"] is True
+    assert len(b["sha256"]) == 64
+    assert b["filename"].startswith("nammaauto_backup_")
+    assert b["filename"].endswith(".db")
+
+    list_r = client.get("/api/admin/db/backups", headers=hdr)
+    assert list_r.status_code == 200
+    names = [x["filename"] for x in list_r.json()["backups"]]
+    assert b["filename"] in names
+
+    # Path traversal rejected
+    assert client.get("/api/admin/db/backups/..%2F..%2Fnammaauto.db/download", headers=hdr).status_code in (400, 404)
+    client.cookies.clear()
+
