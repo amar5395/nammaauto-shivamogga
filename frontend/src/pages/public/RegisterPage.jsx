@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { UserPlus, ArrowLeft, ShieldCheck, User, Car, Lock } from 'lucide-react';
 import { BrandLogo } from '../../components/Layout';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
@@ -71,10 +71,25 @@ export default function RegisterPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-900 text-auto-400">
               <UserPlus className="h-6 w-6" />
             </div>
-            <h1 className="mt-3 text-2xl font-extrabold text-navy-900">Citizen Registration</h1>
+            <h1 className="mt-3 text-2xl font-extrabold text-navy-900">Create Account</h1>
             <p className="mt-1 text-sm text-slate-500">
-              Create your free passenger account to book prepaid autos &amp; track safety complaints.
+              Select Passenger or Driver account below.
             </p>
+          </div>
+
+          {/* Account Type Switcher: ONLY Passenger & Driver (NO Police self-registration) */}
+          <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
+            <div className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-navy-900 px-3 py-2 text-xs font-bold text-white shadow-sm">
+              <User className="h-3.5 w-3.5" />
+              Passenger Account
+            </div>
+            <Link
+              to="/driver-register"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-white hover:text-amber-700 transition"
+            >
+              <Car className="h-3.5 w-3.5" />
+              Driver Account
+            </Link>
           </div>
 
           {error && (
@@ -163,17 +178,18 @@ export default function RegisterPage() {
             Passwords are salted &amp; hashed securely. Demo environment — please use fictional details.
           </div>
 
-          <div className="mt-5 text-center text-xs text-slate-600 space-y-1.5">
+          <div className="mt-5 text-center text-xs text-slate-600 space-y-2">
             <p>
               Already have an account?{' '}
               <Link to="/login" className="font-bold text-navy-900 hover:underline">
                 Sign In
               </Link>
             </p>
-            <p>
-              Want to register an auto-rickshaw?{' '}
-              <Link to="/driver-register" className="font-bold text-amber-700 hover:underline">
-                Go to Driver Onboarding →
+            <p className="inline-flex items-center justify-center gap-1 text-[11px] text-slate-500">
+              <Lock className="h-3 w-3 shrink-0" />
+              Traffic Police accounts are issued privately —{' '}
+              <Link to="/login?portal=police" className="font-bold text-navy-900 hover:underline">
+                Traffic Police Portal →
               </Link>
             </p>
           </div>

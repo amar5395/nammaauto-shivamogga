@@ -94,6 +94,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const fromPath = location.state?.from;
+  const isPolicePortal = new URLSearchParams(location.search).get('portal') === 'police';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -170,11 +171,28 @@ export default function LoginPage() {
           <div className="lg:col-span-5">
             <div className="civic-card-3d p-6 sm:p-8">
               <div className="mb-6">
-                <p className="text-xs font-bold uppercase tracking-wider text-auto-600">Secure Portal Access</p>
-                <h1 className="mt-1 text-2xl font-extrabold text-navy-900">Sign In to NammaAuto</h1>
-                <p className="mt-1 text-sm text-slate-500">
-                  Access Passenger, Driver, Traffic Police, or Admin dashboards.
-                </p>
+                {isPolicePortal ? (
+                  <>
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-auto-300">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Restricted Official Access
+                    </div>
+                    <h1 className="mt-2 text-2xl font-extrabold text-navy-900">
+                      Traffic Police Portal
+                    </h1>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Private officer &amp; administrator sign-in. Accounts are issued privately by the department.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs font-bold uppercase tracking-wider text-auto-600">Secure Portal Access</p>
+                    <h1 className="mt-1 text-2xl font-extrabold text-navy-900">Sign In to NammaAuto</h1>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Access Passenger, Driver, Traffic Police, or Admin dashboards.
+                    </p>
+                  </>
+                )}
               </div>
 
               {error && (
@@ -229,18 +247,29 @@ export default function LoginPage() {
               </form>
 
               <div className="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-600 space-y-2">
-                <p>
-                  New citizen passenger?{' '}
-                  <Link to="/register" className="font-bold text-navy-900 hover:underline">
-                    Create an account
-                  </Link>
-                </p>
-                <p>
-                  Auto-rickshaw driver?{' '}
-                  <Link to="/driver-register" className="font-bold text-amber-700 hover:underline">
-                    Register Driver &amp; Vehicle
-                  </Link>
-                </p>
+                {isPolicePortal ? (
+                  <p>
+                    Passenger or Driver?{' '}
+                    <Link to="/login" className="font-bold text-navy-900 hover:underline">
+                      Go to Citizen &amp; Driver Login →
+                    </Link>
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      New user?{' '}
+                      <Link to="/register" className="font-bold text-navy-900 hover:underline">
+                        Register (Passenger / Driver)
+                      </Link>
+                    </p>
+                    <p>
+                      Authorized Officer?{' '}
+                      <Link to="/login?portal=police" className="font-bold text-navy-900 hover:underline">
+                        Traffic Police Portal →
+                      </Link>
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -266,7 +295,10 @@ export default function LoginPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {demos.map((acct) => {
+                {(isPolicePortal
+                  ? demos.filter((a) => a.role === 'police' || a.role === 'admin')
+                  : demos
+                ).map((acct) => {
                   const meta = getDemoCardMeta(acct);
                   const Icon = meta.icon;
                   const displayName = acct.full_name || acct.name || acct.label || ROLE_LABELS[acct.role];

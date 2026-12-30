@@ -168,13 +168,41 @@ export default function AutoBooking() {
 
     const qPickup = searchParams.get('pickup');
     const qDrop = searchParams.get('drop');
+    const qPlat = Number(searchParams.get('plat'));
+    const qPlng = Number(searchParams.get('plng'));
+    const qDlat = Number(searchParams.get('dlat'));
+    const qDlng = Number(searchParams.get('dlng'));
     if (qPickup) {
       const matchP = findOptionByKeyword(qPickup);
-      if (matchP) setPickupOpt(matchP);
+      if (matchP) {
+        setPickupOpt(matchP);
+      } else if (Number.isFinite(qPlat) && Number.isFinite(qPlng) && qPlat && qPlng) {
+        setPickupOpt({
+          key: `url-p-${qPlat}-${qPlng}`,
+          name: qPickup,
+          area: 'Shivamogga',
+          lat: qPlat,
+          lng: qPlng,
+          type: 'map_place',
+          standId: null,
+        });
+      }
     }
     if (qDrop) {
       const matchD = findOptionByKeyword(qDrop);
-      if (matchD) setDropOpt(matchD);
+      if (matchD) {
+        setDropOpt(matchD);
+      } else if (Number.isFinite(qDlat) && Number.isFinite(qDlng) && qDlat && qDlng) {
+        setDropOpt({
+          key: `url-d-${qDlat}-${qDlng}`,
+          name: qDrop,
+          area: 'Shivamogga',
+          lat: qDlat,
+          lng: qDlng,
+          type: 'map_place',
+          standId: null,
+        });
+      }
     }
   }, [locationOptions, pickupOpt, dropOpt, searchParams, findOptionByKeyword]);
 
