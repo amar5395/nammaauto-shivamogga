@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../../components/Layout';
 import Tilt3DCard from '../../components/Tilt3DCard';
-import Auto3DStage from '../../components/Auto3DStage';
 import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/api';
 import { formatINR, getRoleHome, CITY_BUS_STAND, JNNCE_COLLEGE } from '../../lib/format';
@@ -220,11 +219,6 @@ export default function LandingPage() {
                   <AlertTriangle className="h-4 w-4 text-amber-400" />
                   Max {fare?.max_distance_km ?? 10} km Limit
                 </span>
-              </div>
-
-              {/* 3D Perspective Floating Auto-Rickshaw Stage */}
-              <div className="pt-2 max-w-md">
-                <Auto3DStage />
               </div>
             </div>
 

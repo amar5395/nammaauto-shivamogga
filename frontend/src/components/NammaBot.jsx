@@ -187,6 +187,35 @@ function AudioWaveform({ className = '' }) {
 /* Role- & Page-aware Quick Chips + Welcome                                   */
 /* -------------------------------------------------------------------------- */
 
+function getBubblePrompts(role) {
+  if (role === 'driver') {
+    return [
+      'Ask me anything!',
+      'Go online or offline',
+      'Check incoming rides',
+      'View earnings & permit',
+      'Tap or speak to Turbo',
+    ];
+  }
+  if (role === 'police' || role === 'admin') {
+    return [
+      'Ask me anything!',
+      'Show live KPIs & alerts',
+      'Review pending drivers',
+      'Export PDF / CSV reports',
+      'Check open grievances',
+    ];
+  }
+  return [
+    'Ask me anything!',
+    'Try booking an auto',
+    'Fare calculation',
+    'Verify auto by QR',
+    'Check e-Challan status',
+    'Speak your task!',
+  ];
+}
+
 function getRoleChips(role, pathname = '/') {
   if (role === 'driver') {
     const base = [
@@ -2083,6 +2112,21 @@ export default function TurboBot() {
   const [voiceError, setVoiceError] = useState('');
   const [ttsEnabled, setTtsEnabled] = useState(false);
   const [messages, setMessages] = useState(() => [buildWelcomeMessage(role)]);
+  const [bubbleIndex, setBubbleIndex] = useState(0);
+
+  const bubblePrompts = useMemo(() => getBubblePrompts(role), [role]);
+
+  useEffect(() => {
+    setBubbleIndex(0);
+  }, [role]);
+
+  useEffect(() => {
+    if (open) return undefined;
+    const id = setInterval(() => {
+      setBubbleIndex((i) => (i + 1) % bubblePrompts.length);
+    }, 4200);
+    return () => clearInterval(id);
+  }, [open, bubblePrompts.length]);
 
   // Free-move drag state (Single click = open/close menu, Double-click & hold = move anywhere)
   const [botPos, setBotPos] = useState(() => {
@@ -3038,6 +3082,32 @@ export default function TurboBot() {
 
       {/* Floating Turbo Icon-Only 3D Launcher with Ambient Aurora Lighting */}
       <div className="group relative flex h-[60px] w-[60px] sm:h-[64px] sm:w-[64px] items-center justify-center">
+        {/* Rotating Speech Bubble on Turbo's head */}
+        {!open && !isDragging && (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Open Turbo chat"
+            className={`turbo-bubble-float absolute z-20 whitespace-nowrap rounded-2xl border border-amber-300/90 bg-white px-3.5 py-1.5 text-[11px] font-extrabold text-navy-900 shadow-[0_10px_24px_-6px_rgba(9,26,43,0.38),0_0_0_1px_rgba(255,255,255,0.9)] transition hover:scale-105 hover:border-amber-400 cursor-pointer ${
+              botPos && botPos.y < 78 ? 'top-[calc(100%+13px)]' : 'bottom-[calc(100%+13px)]'
+            } ${alignLeft ? 'left-0' : 'right-0'}`}
+          >
+            <span key={`${role}-${bubbleIndex}`} className="turbo-bubble-pop inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+              {bubblePrompts[bubbleIndex % bubblePrompts.length]}
+            </span>
+            {/* Speech bubble pointer tail */}
+            <span
+              aria-hidden="true"
+              className={`absolute h-2.5 w-2.5 rotate-45 bg-white ${
+                botPos && botPos.y < 78
+                  ? '-top-[5.5px] border-l border-t border-amber-300/90'
+                  : '-bottom-[5.5px] border-r border-b border-amber-300/90'
+              } ${alignLeft ? 'left-6' : 'right-6'}`}
+            />
+          </button>
+        )}
+
         {/* Soft breathing ambient light bloom behind Turbo */}
         <span
           aria-hidden="true"

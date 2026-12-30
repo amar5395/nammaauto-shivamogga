@@ -628,6 +628,34 @@
     0 4px 14px rgba(9, 26, 43, 0.14);
 }
 
+@keyframes turbo-bubble-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes turbo-bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(3px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+.turbo-bubble-float {
+  animation: turbo-bubble-float 3s ease-in-out infinite;
+}
+
+.turbo-bubble-pop {
+  animation: turbo-bubble-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Respect reduced motion accessibility preference */
 @media (prefers-reduced-motion: reduce) {
   .float-slow,
@@ -641,6 +669,8 @@
   .turbo-aurora-ring,
   .turbo-ambient-glow,
   .turbo-ring-pulse,
+  .turbo-bubble-float,
+  .turbo-bubble-pop,
   .road-dash-track,
   .hologram-strip::after,
   .modal-pop-3d,
