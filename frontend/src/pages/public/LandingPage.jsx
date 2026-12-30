@@ -373,33 +373,6 @@ export default function LandingPage() {
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
-
-            {/* Primary Account Action Row inside card footer */}
-            <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-2.5">
-              {!user && (
-                <>
-                  <Link to="/login" className="btn-primary py-2 px-4 text-xs sm:text-sm">
-                    <LogIn className="h-4 w-4" />
-                    Login
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setRegisterModalOpen(true)}
-                    className="btn-secondary py-2 px-4 text-xs sm:text-sm"
-                  >
-                    <UserPlus className="h-4 w-4" />
-                    Register
-                  </button>
-                </>
-              )}
-              <Link
-                to={policeLink}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-navy-200 bg-navy-50 px-4 py-2 text-xs sm:text-sm font-bold text-navy-900 hover:bg-navy-100 transition"
-              >
-                <ShieldCheck className="h-4 w-4 text-navy-700" />
-                Traffic Police Portal
-              </Link>
-            </div>
           </div>
 
           {/* Only the 4 most useful quick links */}
